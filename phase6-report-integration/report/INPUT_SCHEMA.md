@@ -37,7 +37,7 @@ The current file is built from `recommend/examples/sample_decision_log.jsonl`: *
 | not_fired_summary | recommended | text | PRD §7 "Not fired" line |
 
 | asof_date, run_id, trade_kind | extra (Phase 4 adds them) | date/text/text | tolerated and passed through; `run_id` groups rows into runs, `asof_date` gives the data month |
-| t6_glide_fraction | extra (trailing) | float | glide progress = (m − 33)/27 at quarter-end, m = months from Jan 2028 (Q4 2030 data = 1/27 … the January 2033 run on Dec 2032 data = 26/27); shown in `exports/phase4_runs` and the T6 summary cell |
+| t6_glide_fraction | extra (trailing) | float | glide progress = (m − 33)/27 at quarter-end, m = months from Jan 2028 = clip((m−33)/27, 0, 1) (PRD commit 1724a65: Q4 2030 = 2/27 is the first move; the January 2033 run on Dec 2032 data = 26/27, ≈ 10.9/49.6/5.6/33.9; exact end mix the following quarter); shown in `exports/phase4_runs` and the T6 summary cell |
 | mode, data_notes | extra (replay) | text | `mode=replay` marks historical replay rows; `data_notes` lists proxies and skipped triggers (e.g. `skipped: T3 ...`) |
 
 **trade_kind and SGOV netting.** SGOV is netted to **one trade per run**. `trade_kind` is:
@@ -63,7 +63,8 @@ How the report uses the log:
 - `exports/phase4_vs_derived.csv` compares T1/T2/T4 state changes month by month (by `asof_date` month) against the research-derived log. T1 changes are tier transitions from `t1_state` (fire 0→1/2, escalation 1→2, release →0; the derived side reads the tier from its SGOV weight). T2/T4 changes = entering/leaving `triggers_fired`, or `released` in `t2_state`/`t4_state` or the reason text. It covers every Phase 4 run month **and** every derived change month inside the Phase 4 window (a derived change with no Phase 4 run is a MISMATCH). Each MISMATCH carries a `reason`. Months outside the derived log's window are labelled, not flagged.
 - `exports/phase4_vs_derived_counts.csv`: fires / escalations / releases per trigger, Phase 4 vs derived, over the Phase 4 window.
 - **Replay / sample / live:** see "Approval values / data kind" above. Replay is labelled **historical replay (simulation)**, sample **SAMPLE/FIXTURE data (not live decisions)**.
-- **T5 execution is pending Claire's decision**: Phase 4's default is a full rebalance to Phase 3's post-transfer targets, not SGOV-first (PRD). The summary and limits state it as pending.
+- **T5 funding order (decided):** in January 2033 the transfer is raised by selling down every overweight Section B holding proportionally (sized to each holding's overweight against target), not SGOV first. Approved deviation from the PRD, signed off by Claire Huang on Nov 29, 2026 (PRD/README commit 4f37f65); SGOV-first remains an optional setting.
+- **Expected value `t5_funding = "proportional_overweight"`** (optional extra column or `data_notes` token from Phase 4, on T5 runs). Any other value (e.g. `sgov_first`) means the run used the optional SGOV-first setting and should be flagged against the approved order. The current replay (1996–2026) has no T5 event, so this column may be absent; the report does not require it.
 
 ## Phase 5 (Atlas): `--phase5 DIR`
 

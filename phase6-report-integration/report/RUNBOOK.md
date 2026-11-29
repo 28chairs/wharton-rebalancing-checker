@@ -10,7 +10,7 @@ cd /workspace/wharton/report
 Everything is filled from `/workspace/wharton/backtest/`; Phase 4/5 columns show `[PENDING PHASE 4]` / `[PENDING PHASE 5]`.
 The lead window is **January 1996–September 2026** (`--start` / `--end` default to `1996-01` and `2026-09`).
 Headline CAGR, vol, Sharpe and max drawdown are computed by running the research engine on that window.
-Appendix charts for 1965-07..2026-09 and 2015-11..2026-09 are written under `charts/appendix_*` unless you pass `--no-appendix`.
+Appendix charts for 1965-07..2026-09 and 2015-11..2026-09 are written under `charts/appendix_*` unless you pass `--no-appendix`. They are labelled **Research engine, reference window, not checker-validated**; the 1996–now lead is the checker-validated part.
 Do not re-run or edit `mc_t5.py` / `results_t5_mc.csv`: the Trigger 5 simulation is kept as is (cautious-case 88.7% vs the 95% target).
 
 ## 1. Refresh research data (optional; Phase 5 replaces this step)
@@ -74,14 +74,14 @@ cd /workspace/wharton/report
   --phase5 /workspace/wharton/phase5_out \
   --strict
 ```
-`--strict` stops with an error if any input would fall back to research data. That includes the Phase 1 signals file. A missing required
+`--strict` stops with an error if any input would fall back to research data. That includes the Phase 1 signals file. The appendix charts are **intentionally research-based** (Research engine, reference window, not checker-validated): Phase 5 publishes only the 1996–now series, so `--strict` does not check them and their provenance rows say `research-engine (... intentionally not Phase 5)`. Use `--no-appendix` to omit them. A missing required
 column stops with `[schema] ... missing required columns`.
 
 ## 4. Check before pasting into the report
 1. Console JSON: `metrics`, `timeseries`, `decision_log` should all say `phase5` / `phase4`;
    `consistency_all_match` must be `true` (time series reproduce the metrics table's headline 1996–now CAGR and max DD within 0.1 pt).
 1b. `exports/provenance.csv`: rows `signals`, `signals_latest`, `spmo_qual_monthly_returns` should say `phase1`, with today's timestamp.
-1c. `grep -c "SAMPLE/FIXTURE" summary/trigger_summary.md` → must be 0 for the submission (use the replay, not fixtures); `grep -c INTERIM summary/trigger_summary.md` → 0. `exports/phase4_vs_derived.csv`: count of `MISMATCH` should be 0 (each one has a `reason`). Check T5 wording against Claire's funding-order decision.
+1c. `grep -c "SAMPLE/FIXTURE" summary/trigger_summary.md` → must be 0 for the submission (use the replay, not fixtures); `grep -c INTERIM summary/trigger_summary.md` → 0. `exports/phase4_vs_derived.csv`: count of `MISMATCH` should be 0 (each one has a `reason`). Check T5 wording: January 2033 transfer raised by proportional sales of every overweight Section B holding, not SGOV first (approved deviation, Claire Huang, Nov 29, 2026, commit 4f37f65); if Phase 4 logs `t5_funding`, it should be `proportional_overweight`.
 2. `grep -c "PENDING PHASE" summary/trigger_summary.md` → should be 0 for the final submission.
 3. Open `charts/*.png`, `summary/trigger_summary.html`, `summary/limits.html`, `exports/report_tables.xlsx`.
 4. `exports/provenance.csv` lists the exact file and timestamp behind every number: cite it in the appendix.

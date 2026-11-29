@@ -8,7 +8,7 @@
 - Tables: `exports/` (CSV, Markdown, HTML) and `exports/report_tables.xlsx`
 
 The report **leads with January 1996–September 2026**. Full-history (1965-07..2026-09) and real-ETF
-(2015-11..2026-09) charts are written under `charts/appendix_*` as secondary views; regenerate either
+(2015-11..2026-09) charts are written under `charts/appendix_*` as secondary views (**Research engine, reference window, not checker-validated**; the 1996–now lead is the checker-validated part); regenerate either
 as the lead with `--start/--end`.
 
 Current state: generated from the research backtest only. Headline metrics are computed by running the

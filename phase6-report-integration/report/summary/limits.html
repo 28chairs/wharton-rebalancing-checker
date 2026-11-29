@@ -2,11 +2,14 @@
 table{border-collapse:collapse;margin:10px 0 22px;font-size:12.5px}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}
 th{background:#f1f3f6}tr:nth-child(even) td{background:#fafafa}code{background:#f4f4f4;padding:1px 4px}
 .pending{background:#fff3cd;padding:0 3px;font-weight:bold}h1{font-size:22px}h2{font-size:17px;margin-top:22px}h3{font-size:15px}</style></head><body><h1>Limits of the rebalancing checker evidence</h1>
-<p>Generated 2026-11-29 13:05 PT from: metrics <b>phase5</b>, Monte Carlo <b>phase5</b>.</p>
+<p>Generated 2026-11-29 13:09 PT from: metrics <b>phase5</b>, Monte Carlo <b>phase5</b>.</p>
 <h2>Data</h2>
 <ul>
 <li><b>Proxies, not the real holdings, before the ETFs existed.</b> SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).</li>
 <li><b>The real 11-name basket was picked with hindsight</b>, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).</li>
+<li><b>Replay hindsight:</b> the Phase 4 replay holds today&#x27;s 11 growth names back to 1996 (proxied before they list), so its extra return over the 12.4% headline (like-for-like research value 13.2% CAGR (research rules applied to the replay&#x27;s own prices) vs replay 13.2%) is <b>not evidence for the strategy</b>.</li>
+<li><b>T3 skipped</b> in all 151 replay runs: no point-in-time fundamentals history exists.</li>
+<li><b>SGOV peaks above 50% in the replay</b> (52.0% (2002-08), 56.1% (2008-11)) are month-end weights after drift in months without a run, not post-trade weights; post-trade SGOV in the replay log peaks at 50.0% (the 50% tier).</li>
 <li><b>Trigger 3 is untested:</b> only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags (NWSA, SHOP) have <b>not</b> had their causes reviewed.</li>
 <li><b>Trigger 4 uses price-to-book, not P/E</b> (no free P/E history). The stock-level P/E rule is a watch list only.</li>
 <li><b>Signals:</b> latest readings and the T2 hit rate come from Phase 1 signals (<code>1927-12</code>..<code>2026-10</code>, complete months only). Phase 1&#x27;s T2 series starts 2015-11 (real SPMO vs SPY), so the T2 hit rate rests on 8 signal months, a much shorter sample than the 1965+ research proxy. Official T4 values lag ~1–2 months (French data); later months exist only as an XLK/SPY nowcast, which the checker does not act on. The research backtest engine itself still runs on the research signals, which match Phase 1 exactly over 1963-07..2026-09.</li>
@@ -32,14 +35,15 @@ th{background:#f1f3f6}tr:nth-child(even) td{background:#fafafa}code{background:#
 </ul>
 <h2>Regime risk</h2>
 <ul>
-<li>The report leads with HEADLINE 1996-01..2026-09. The full-history reference is FULL 1965-07..2026-09; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.</li>
+<li>The report leads with HEADLINE 1996-01..2026-09. The full-history reference is FULL 1965-07..2026-09; the real-ETF window (2015-11..2026-09) is an appendix view. Appendix windows: Research engine, reference window, not checker-validated; the 1996–now lead is the checker-validated part. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.</li>
 <li>Momentum&#x27;s behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.</li>
-<li>Trigger 5 execution is <b>not decided</b>: whether the January 2033 transfer is funded SGOV-first (PRD) or by a full rebalance to post-transfer targets (current Phase 4 default) is pending Claire&#x27;s decision. The Monte Carlo models the transfer amount, not which holdings are sold to raise it.</li>
+<li>Trigger 5 execution: the January 2033 transfer is raised by selling down every overweight Section B holding proportionally, not SGOV first (approved deviation from the PRD, signed off by Claire Huang, Nov 29, 2026; PRD/README commit 4f37f65). The Monte Carlo models the transfer amount, not which holdings are sold to raise it. The replay ends in 2026 and contains no T5 event.</li>
 <li>Trigger 5 coverage: with Section B&#x27;s support the reserve was funded in 94.2% of resampled paths at a 2% reserve yield, but only 88.7% if equity returns are 3 pts/yr lower. A &quot;≥95% certainty&quot; target is <b>not</b> fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.</li>
 </ul>
 <h2>Appendix windows</h2>
 <ul>
 <li>Lead charts (<code>charts/growth.png</code>, <code>drawdown.png</code>, <code>sgov_weight.png</code>) use the default window HEADLINE 1996-01..2026-09.</li>
+<li><b>Appendix charts are Research engine, reference window, not checker-validated.</b> The 1996–now lead is the checker-validated part (Phase 5 time series and validation). The appendix is intentionally research-based: Phase 5 publishes only the 1996–now series.</li>
 <li>Full-history charts (1965-07..2026-09) and real-ETF charts (2015-11..2026-09) are written to <code>charts/appendix_full_1965-2026/</code> and <code>charts/appendix_etf_2015-2026/</code> unless <code>--no-appendix</code> is set.</li>
 <li>To make either window the lead, rerun with <code>--start 1965-07 --end 2026-09</code> or <code>--start 2015-11 --end 2026-09</code>.</li>
 </ul>

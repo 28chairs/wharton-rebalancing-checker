@@ -21,6 +21,11 @@ class Phase4Config:
     sweep_to: str | None = "SGOV"       # put leftover cash into this ticker in whole shares (None = off)
     glide_total_steps: int = 10         # Phase 3 default ten_step convention (optimize/README.md)
     glide_start: date = date(2030, 10, 1)  # Q4 2030 = step 1
+    t5_funding: str = "proportional_overweight"  # Jan 2033 transfer funding; see t5_funding.py
+
+    def __post_init__(self) -> None:
+        from .t5_funding import check_mode
+        check_mode(self.t5_funding)
 
     def with_overrides(self, **kw: Any) -> "Phase4Config":
         return replace(self, **{k: v for k, v in kw.items() if v is not None})

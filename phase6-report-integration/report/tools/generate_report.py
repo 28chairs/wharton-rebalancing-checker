@@ -36,6 +36,9 @@ WCOLS = ["w_SPMO", "w_QUAL", "w_GROWTH", "w_SGOV"]
 HEADLINE_START, HEADLINE_END = "1996-01", "2026-09"
 FULL_START, FULL_END = "1965-07", "2026-09"
 ETF_START, ETF_END = "2015-11", "2026-09"
+APPENDIX_NOTE = "Research engine, reference window, not checker-validated"
+LEAD_NOTE = "Lead window: checker-validated (Phase 5)"
+REPLAY_NAV = f"{ROOT}/validation/results/phase4_replay/nav.csv"   # Phase 5 replay NAV + month-end SGOV weight
 APPENDIX_WINDOWS = (
     ("full_1965-2026", FULL_START, FULL_END),
     ("etf_2015-2026", ETF_START, ETF_END),
@@ -228,12 +231,12 @@ def fmt_metrics(m):
     return f.rename(columns={"turnover": "Turnover/yr", "trig_events": "Events", "MaxDD": "Max DD"})
 
 # ---------------------------------------------------------------- charts
-def make_charts(ts, outdir, oos_start="2000-01"):
+def make_charts(ts, outdir, oos_start="2000-01", note=""):
     import matplotlib; matplotlib.use("Agg"); import matplotlib.pyplot as plt
     ts = ts.copy(); ts["t"] = pd.PeriodIndex(ts["date"], freq="M").to_timestamp()
     colors = {BASE_CFG: "gray", ORIG_CFG: "tab:orange", OPT_CFG: "tab:blue"}
     labels = {BASE_CFG: "Baseline (quarterly rebalance)", ORIG_CFG: "Original triggers", OPT_CFG: "Optimized triggers"}
-    span = f"{ts['date'].min()} to {ts['date'].max()}"
+    span = f"{ts['date'].min()} to {ts['date'].max()}" + (f"\n{note}" if note else "")
     oos = pd.Period(oos_start, "M").to_timestamp(); paths = {}
     def oosline(ax):
         if ts["t"].min() < oos < ts["t"].max():
@@ -628,22 +631,29 @@ def main():
     write_table(chk, "consistency_check", f"Time series vs metrics table ({lead_period})", ex, sheets)
     p5_tag = " — INTERIM (Atlas re-running)" if a.phase5_interim else ""
     if validation is not None:
+        validation = validation.copy()
+        validation.insert(2, "label", validation["metric"].astype(str).map(lambda m_:
+            "LIKE-FOR-LIKE: research rules applied to the replay's own prices (not the 12.4% headline)" if "like_for_like" in m_ else
+            "headline 1996–now (checker-validated lead)" if m_.startswith("headline_1996") else ""))
+        if "like_for_like" in " ".join(validation["metric"].astype(str)):
+            hv = validation[validation["metric"].astype(str).str.startswith("headline_1996.optimized.CAGR")]
+            if len(hv): validation["label"] = validation["label"].str.replace("12.4%", pct(float(hv["checker_value"].iloc[0])), regex=False)
         write_table(validation, "validation", f"Phase 5 validation (source: {vsrc}{p5_tag})", ex, sheets)
         S.log.append(dict(input="validation_summary", source=f"{vsrc}{p5_tag}", path="", rows=len(validation),
                           modified=f"{int(validation['pass'].map(parse_bool).fillna(False).sum())}/{len(validation)} pass"))
 
     # ---------- 2. charts (lead window = default 1996-01..2026-09)
-    charts = make_charts(ts, ch)
+    charts = make_charts(ts, ch, note=LEAD_NOTE if tssrc == "phase5" else "")
     if not a.no_appendix:
         for label, start, end in APPENDIX_WINDOWS:
             if (start, end) == (a.start, a.end):
                 continue
             sub = os.path.join(ch, f"appendix_{label}")
             os.makedirs(sub, exist_ok=True)
-            paths = make_charts(research_timeseries(start, end), sub)
+            paths = make_charts(research_timeseries(start, end), sub, note=APPENDIX_NOTE)
             for k, v in paths.items():
                 charts[f"appendix_{label}_{k}"] = v
-            S.log.append(dict(input=f"appendix_charts_{label}", source="research-engine",
+            S.log.append(dict(input=f"appendix_charts_{label}", source=f"research-engine ({APPENDIX_NOTE}; intentionally not Phase 5)",
                               path=f"{RESEARCH}/engine.py run() {start}..{end}",
                               rows=3, modified=""))
 
@@ -739,13 +749,43 @@ def main():
     primary_label = lead_period
     full_label = next((p for p in fullp), "FULL 1965-07..2026-09")
 
+    # T5 funding order: approved = proportional sales of overweight holdings (Claire Huang, Nov 29, 2026; PRD 4f37f65)
+    if dsrc == "phase4" and "t5_funding" in dlog.columns:
+        bad_ = set(dlog["t5_funding"].dropna().astype(str).str.strip()) - {"", "proportional_overweight"}
+        if bad_: print(f"[warn] Phase 4 t5_funding values {sorted(bad_)} differ from the approved 'proportional_overweight'", file=sys.stderr)
+    # Phase 4 replay facts (all from files): like-for-like CAGR, hindsight, T3 skipped, SGOV peaks after drift
+    replay_lim = ""; replay_head = ""
+    if dsrc == "phase4" and p4_label.startswith("historical replay"):
+        lfl = validation[validation["metric"].astype(str).str.contains("like_for_like.CAGR")] if validation is not None else pd.DataFrame()
+        lfl_txt = (f"like-for-like research value {pct(float(lfl['research_value'].iloc[0]))} CAGR (research rules applied to the replay's own prices) vs replay {pct(float(lfl['checker_value'].iloc[0]))}"
+                   if len(lfl) else "like-for-like value " + P5)
+        notes = dlog["data_notes"].dropna().astype(str) if "data_notes" in dlog.columns else pd.Series(dtype=str)
+        t3_all = bool(len(notes)) and notes.str.contains("skipped: T3").all()
+        nmonths = None; peaks = []
+        if os.path.exists(REPLAY_NAV):
+            nv = pd.read_csv(REPLAY_NAV, index_col=0); nmonths = len(nv)
+            runs = set(dlog["asof_date"].astype(str).str[:7]) if "asof_date" in dlog.columns else set()
+            for lo_, hi_ in [("2000-01", "2002-12"), ("2008-01", "2009-12"), ("2020-01", "2020-12")]:
+                w_ = nv.loc[lo_:hi_, "replay_sgov_w_after"]
+                if len(w_): peaks.append((w_.idxmax(), float(w_.max()), w_.idxmax() in runs))
+            S.log.append(dict(input="replay_nav", source="phase5 (validation/results/phase4_replay)", path=REPLAY_NAV, rows=nmonths,
+                              modified=dt.datetime.fromtimestamp(os.path.getmtime(REPLAY_NAV)).strftime("%Y-%m-%d %H:%M")))
+        tk_ = dlog.get("trade_ticker", dlog.get("ticker")); post_max = float(pd.to_numeric(dlog.loc[tk_ == "SGOV", "to_weight"], errors="coerce").max()) if tk_ is not None else float("nan")
+        drift = [f"{pct(v)} ({m})" for m, v, r in peaks if v > 0.5005 and not r and post_max <= 0.5005]
+        replay_lim = (f"- **Replay hindsight:** the Phase 4 replay holds today's 11 growth names back to 1996 (proxied before they list), so its extra return over the {pct(M(OPT_CFG,primary_prefix,'CAGR'))} headline ({lfl_txt}) is **not evidence for the strategy**.\n"
+                      + (f"- **T3 skipped** in all {dlog['run_id'].nunique() if 'run_id' in dlog.columns else len(notes)} replay runs: no point-in-time fundamentals history exists.\n" if t3_all else "")
+                      + (f"- **SGOV peaks above 50% in the replay** ({', '.join(drift)}) are month-end weights after drift in months without a run, not post-trade weights; post-trade SGOV in the replay log peaks at {pct(post_max)} (the 50% tier).\n" if drift else ""))
+        replay_head = (f"> **Replay reproduction:** {lfl_txt}. That like-for-like figure is not the {pct(M(OPT_CFG,primary_prefix,'CAGR'))} headline: the gap is hindsight selection of today's 11 names. "
+                       + ("T3 is skipped in every replay run (no point-in-time fundamentals). " if t3_all else "")
+                       + (f"SGOV peaks {', '.join(drift)} are month-end weights after drift, not post-trade weights.\n\n" if drift else "\n\n"))
+
     trig = [
      ("T5 · Section A funding support (priority 1)",
-      "Each January 2029–2032: watch if Section A < 95% of its 7% growth path **and** a 5% forward projection misses the $458,112 reserve. Act only in January 2033: transfer min(shortfall, Section B). Books stay separate. **Funding order PENDING Claire's decision:** PRD/research say SGOV first; Phase 4 currently defaults to a full rebalance to Phase 3's post-transfer targets (10/50/5/35 on the remaining value).",
+      "Each January 2029–2032: watch if Section A < 95% of its 7% growth path **and** a 5% forward projection misses the $458,112 reserve. Act only in January 2033: transfer min(shortfall, Section B), raised by selling down every overweight Section B holding proportionally (sized to each holding's overweight against target), not SGOV first. **Approved deviation from the PRD (Nov 29, 2026, signed off by Claire Huang;** PRD/README commit 4f37f65); SGOV-first remains an optional setting. Books stay separate.",
       "Hard requirement: the ten $50,000 payments (2033–2042) must be funded with high certainty. An early SGOV earmark gives up growth.",
       f"Monte Carlo ({t5src}), 2% reserve yield: P(funded with B) {pct(T5('historical',0.02,'no earmark'))} with transfer-in-2033-only vs {pct(T5('historical',0.02,'T5 earmark'))} with early earmark; equity −3%/yr haircut: {pct(T5('haircut',0.02,'no earmark'))} vs {pct(T5('haircut',0.02,'T5 earmark'))}. Model, not a backtest."),
      ("T6 · Horizon glide (priority 2)",
-      "From Q4 2030, move in 10 equal quarterly steps from 35/40/20/5 to 10/50/5/35 (SPMO/QUAL/Growth/SGOV). Q4 2030 is the first move; January 2033 lands exactly on the end mix. Phase 4 logs `t6_glide_fraction` = (m−33)/27 at quarter-end (m = months from Jan 2028), so the January 2033 run on December 2032 data shows 26/27.",
+      "Move from 35/40/20/5 toward 10/50/5/35 (SPMO/QUAL/Growth/SGOV) by the research monthly fraction a = clip((m−33)/27, 0, 1), m = 0 at January 2028, evaluated at each quarter-end close and traded quarterly. First move Q4 2030 (a = 2/27). The January 2033 trade uses December 2032 data, so it lands at a = 26/27 (≈ 10.9/49.6/5.6/33.9); the exact end mix arrives the following quarter.",
       "Narrows the 2031→2033 outcome range Laura must quote to co-sponsors in 2031, and builds SGOV for the 2033 reserve.",
       (f"{int(gg['n_windows'])} rolling 5-yr windows, optimized T1+T2+T4: 2031→33 return IQR {num(gn['seg31_33_IQR'],3)} → {num(gg['seg31_33_IQR'],3)} with glide; median end value {usdk(gn['Median'])} → {usdk(gg['Median'])}; P(loss) {pct(gn['P_loss'])} → {pct(gg['P_loss'])}." if gn is not None and gg is not None else P5)),
      ("T1 · Market correction: defend, then redeploy (priority 3)",
@@ -774,6 +814,8 @@ def main():
             f"Full-history reference ({full_label}): CAGR {pct(M(OPT_CFG,'FULL','CAGR'))} vs {pct(M(BASE_CFG,'FULL','CAGR'))} · Sharpe {num(M(OPT_CFG,'FULL','Sharpe'))} vs {num(M(BASE_CFG,'FULL','Sharpe'))} · max DD {pct(M(OPT_CFG,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}. "
             f"Checker reproduction (Phase 5{', INTERIM' if a.phase5_interim else ''}): {V('combined', short=True)}; all triggers: {V('*', short=True) if validation is not None else P5}.\n\n"
             "Priority when several fire: T5 > T6 > T1 > T4 > T2 > T3. SGOV = max(glide, T1 tier). The checker recommends; a person approves.\n\n"
+            f"The {primary_label} lead is the checker-validated part. Appendix charts (1965–2026, 2015–2026): {APPENDIX_NOTE}.\n\n"
+            + replay_head
             + (f"> **Decision log is {p4_label}:** {len(p4ev)} Phase 4 runs, {int(p4ev['n_trades'].sum())} trade rows; approval status: {', '.join(sorted(set(';'.join(p4ev['approval_status']).split(';'))))}; executed: {', '.join(sorted(set(p4ev['executed'])))}. {"Simulated checker runs over history (replay), not decisions taken." if p4_label.startswith("historical replay") else "These are illustrative checker outputs, not decisions taken."}\n\n" if p4ev is not None and len(p4ev) else ""))
     rows = pd.DataFrame([dict(Trigger=t, Rule=r, Reason=w, **{"Backtest evidence": e},
                               **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), ("Fired in Phase 4 replay (historical simulation, not live)" if p4_label.startswith("historical replay") else "Fired in Phase 4 log (SAMPLE/FIXTURE, not live)" if p4_label.startswith("SAMPLE") else "Fired in live log (Phase 4)"): L(t.split(" ")[0])}) for t, r, w, e in trig])
@@ -791,7 +833,7 @@ Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT from: metrics **{msr
 ## Data
 - **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
 - **The real 11-name basket was picked with hindsight**, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).
-- **Trigger 3 is untested:** only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags ({', '.join(act)}) have **not** had their causes reviewed.
+{replay_lim}- **Trigger 3 is untested:** only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags ({', '.join(act)}) have **not** had their causes reviewed.
 - **Trigger 4 uses price-to-book, not P/E** (no free P/E history). The stock-level P/E rule is a watch list only.
 - **Signals:** latest readings and the T2 hit rate come from {sig_tag} (`{sg['sig'].index[0]}`..`{sg['sig'].index[-1]}`, complete months only). Phase 1's T2 series starts {hit['start'] if hit else 'n/a'} (real SPMO vs SPY), so the T2 hit rate rests on {hit['n_signals'] if hit else 'n/a'} signal months, a much shorter sample than the 1965+ research proxy. Official T4 values lag ~1–2 months (French data); later months exist only as an XLK/SPY nowcast, which the checker does not act on. The research backtest engine itself still runs on the research signals, which match Phase 1 exactly over 1963-07..2026-09.
 - **Month-end blind spot:** signals use month-end closes. Per `trigger-market-research.md`, the 2025 tariff selloff (S&P −18.9% peak to trough, Feb 19–Apr 8, 2025) never closed a month 10% below its high, so T1 did not fire; fast crashes such as 1987 can be caught late or missed.
@@ -812,13 +854,14 @@ Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT from: metrics **{msr
 - Taxes are ignored, as the case allows ("teams do not need to account for personal income taxes, capital gains taxes"). In a real taxable account the extra T1 turnover would realize gains.
 
 ## Regime risk
-- The report leads with {primary_label}. The full-history reference is {full_label}; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
+- The report leads with {primary_label}. The full-history reference is {full_label}; the real-ETF window (2015-11..2026-09) is an appendix view. Appendix windows: Research engine, reference window, not checker-validated; the 1996–now lead is the checker-validated part. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
 - Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
-- Trigger 5 execution is **not decided**: whether the January 2033 transfer is funded SGOV-first (PRD) or by a full rebalance to post-transfer targets (current Phase 4 default) is pending Claire's decision. The Monte Carlo models the transfer amount, not which holdings are sold to raise it.
+- Trigger 5 execution: the January 2033 transfer is raised by selling down every overweight Section B holding proportionally, not SGOV first (approved deviation from the PRD, signed off by Claire Huang, Nov 29, 2026; PRD/README commit 4f37f65). The Monte Carlo models the transfer amount, not which holdings are sold to raise it. The replay ends in 2026 and contains no T5 event.
 - Trigger 5 coverage: with Section B's support the reserve was funded in {pct(T5('historical',0.02,'no earmark'))} of resampled paths at a 2% reserve yield, but only {pct(T5('haircut',0.02,'no earmark'))} if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
 
 ## Appendix windows
 - Lead charts (`charts/growth.png`, `drawdown.png`, `sgov_weight.png`) use the default window {primary_label}.
+- **Appendix charts are Research engine, reference window, not checker-validated.** The 1996–now lead is the checker-validated part (Phase 5 time series and validation). The appendix is intentionally research-based: Phase 5 publishes only the 1996–now series.
 - Full-history charts (1965-07..2026-09) and real-ETF charts (2015-11..2026-09) are written to `charts/appendix_full_1965-2026/` and `charts/appendix_etf_2015-2026/` unless `--no-appendix` is set.
 - To make either window the lead, rerun with `--start 1965-07 --end 2026-09` or `--start 2015-11 --end 2026-09`.
 

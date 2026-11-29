@@ -5,3 +5,9 @@ min_trade_usd = 100.0     # skip trades under $100 (0 = trade everything)
 sweep_to = "SGOV"         # sweep leftover cash into SGOV in whole shares ("" = no sweep)
 glide_total_steps = 10    # Phase 3 ten-step glide: 2030 Q4 = 1/10 ... January 2033 = 10/10
 glide_start = "2030-10-01"
+# January 2033 T5 transfer funding (recommend/t5_funding.py):
+#   "proportional_overweight" (default; Claire-approved deviation from PRD §T5, Nov 29 2026): sell every
+#       holding that is overweight vs Phase 3's post-transfer targets, in proportion to its overweight; no buys
+#   "sgov_first": SGOV first, then the most overweight, then pro-rata (Phase 3 plan_transfer order); no buys
+#   "full_rebalance": previous behavior, rebalance the remaining B - T to the post-transfer targets
+t5_funding = "proportional_overweight"

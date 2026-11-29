@@ -255,6 +255,7 @@ class DecisionLog:
             "glide_step": run.targets.glide_step,
             "not_fired_summary": not_fired_line(run),
             "settings": {"min_trade_usd": plan.min_trade_usd, "sweep_to": plan.sweep_to,
+                         **({"t5_funding": plan.t5_funding} if plan.t5_funding else {}),
                          "fractional": any(not float(t.shares).is_integer() for t in plan.trades)},
             "transfer_to_section_a": plan.transfer_to_section_a,
             "trades": [t.to_dict() for t in plan.trades],

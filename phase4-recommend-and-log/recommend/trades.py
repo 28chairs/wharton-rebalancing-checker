@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from .config import Phase4Config
 from .contract import RunInput
 from .reasons import fmt_w, trade_reason
+from .t5_funding import DEVIATION, KIND_T5, KIND_T5_SWEEP, check_mode, fund_transfer
 
 FRACTIONAL_DP = 4  # share precision when fractional shares are enabled
 KIND_REBALANCE, KIND_SWEEP, KIND_NETTED = "rebalance", "sweep", "rebalance+sweep"
@@ -27,7 +28,8 @@ class Trade:
     target_shares: float
     reason: str = ""
     drivers: list[str] = field(default_factory=list)
-    kind: str = "rebalance"    # "rebalance", "sweep" (cash sweep only) or "rebalance+sweep" (netted)
+    kind: str = "rebalance"    # "rebalance", "sweep" (cash sweep only), "rebalance+sweep" (netted),
+                               # "t5_funding" / "t5_funding+sweep" (Jan 2033 transfer funding sale)
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -49,6 +51,7 @@ class TradePlan:
     sweep_shares: float = 0.0         # shares the sweep added to (or kept in) the sweep ticker's trade
     sweep_note: str = ""              # set when the netted sweep trade was dropped (under the minimum)
     forced_small: list[str] = field(default_factory=list)  # sells kept under the minimum to fund the T5 transfer
+    t5_funding: str = ""              # funding mode used, set only in a T5 transfer run
 
     @property
     def total_sells(self) -> float:
@@ -83,7 +86,8 @@ def _floor_shares(dollars: float, price: float, fractional: bool) -> float:
 
 
 def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trade_usd: float | None = None,
-                     fractional: bool | None = None, sweep_to: str | None | bool = None) -> TradePlan:
+                     fractional: bool | None = None, sweep_to: str | None | bool = None,
+                     t5_funding: str | None = None) -> TradePlan:
     """Compute the trade list.
 
     - Target shares are FLOORED (whole shares by default) so the plan never spends more
@@ -97,6 +101,9 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
       left untouched and any resulting shortfall trims the biggest buys a share at a time (never
       overspend). ``sweep_to=False``/``None`` turns the sweep off; SGOV is then an ordinary line.
     - PRD Section 3 "no signal, no trade": see ``RunInput.trades_due``.
+    - January 2033 T5 transfer run: ``t5_funding`` picks how the transfer is raised (see
+      t5_funding.py). The default "proportional_overweight" and "sgov_first" only sell;
+      "full_rebalance" rebalances the remaining value as below.
     """
     cfg = cfg or Phase4Config()
     if min_trade_usd is not None:
@@ -104,6 +111,7 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
     if fractional is not None:
         cfg = cfg.with_overrides(fractional=fractional)
     sweep_tk = cfg.sweep_to if sweep_to is None else (sweep_to or None)
+    mode = check_mode(t5_funding or cfg.t5_funding)
 
     h = run.holdings
     total = h.market_value
@@ -118,7 +126,8 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
         return TradePlan(total, investable, h.cash, round(residual, 2), transfer, trades,
                          skipped_small=list(skipped), min_trade_usd=cfg.min_trade_usd, sweep_to=sweep_tk,
                          residual_before_sweep=round(residual if before is None else before, 2),
-                         sweep_shares=n_sweep, sweep_note=note, forced_small=list(forced))
+                         sweep_shares=n_sweep, sweep_note=note, forced_small=list(forced),
+                         t5_funding=mode if transfer > 0 else "")
 
     if not run.trades_due():
         p = plan([], h.cash)
@@ -131,6 +140,9 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
     price = {tk: h.price(tk) for tk in tickers}
     sweep_on = bool(sweep_tk) and bool(price.get(sweep_tk))
     current = {tk: h.shares(tk) for tk in tickers}
+    if transfer > 0 and mode != "full_rebalance":
+        return _funding_plan(run, cfg, mode, plan, forced, tickers, price, current, sweep_tk, investable)
+
     target = {tk: _floor_shares(w.get(tk, 0.0) * investable, price[tk], frac) if price[tk] else 0.0
               for tk in tickers}
 
@@ -219,7 +231,63 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
         ))
     # sells first, then buys, biggest first; a pure cash-sweep row (no rebalance part) goes last
     trades.sort(key=lambda t: (t.kind == KIND_SWEEP, t.side != "SELL", -t.amount))
+    if transfer > 0:                           # full_rebalance setting in the T5 transfer run
+        for t in trades:
+            t.reason += (f" | T5 transfer run, full_rebalance setting: the remaining B - T is rebalanced to "
+                         f"Phase 3's post-transfer targets (the {DEVIATION} makes proportional_overweight "
+                         f"the default)")
     return plan(trades, residual(), skipped_small, before, n_sweep, note)
+
+
+def _funding_plan(run, cfg, mode, plan, forced, tickers, price, current, sweep_tk, investable) -> TradePlan:
+    """T5 transfer run in a funding mode: sells only (t5_funding.py), no buys, no rebalance."""
+    h, w, T = run.holdings, run.targets.weights, run.targets.transfer_to_section_a
+    sells, forced_k, n_sweep, over = fund_transfer(
+        mode, transfer=T, cash=h.cash, held=current, price=price, weights=w, investable=investable,
+        min_trade=cfg.min_trade_usd, frac=cfg.fractional, sweep_tk=sweep_tk if price.get(sweep_tk or "") else None)
+    forced.extend(forced_k)
+    need = T - h.cash
+    proceeds = sum(n * price[k] for k, n in sells.items())
+    residual = h.cash + proceeds - T
+    before = residual + n_sweep * (price[sweep_tk] if n_sweep else 0.0)
+    tot_over = sum(max(0.0, o) for o in over.values())
+    trades: list[Trade] = []
+    for tk in tickers:
+        n = sells.get(tk, 0.0)
+        swept = n_sweep if tk == sweep_tk else 0.0
+        if not n:
+            continue
+        p = price[tk]
+        cur_w = current[tk] * p / investable
+        tgt_w = w.get(tk, 0.0)
+        post_w = (current[tk] - n) * p / investable
+        cur_s, tgt_s = fmt_w(cur_w, tgt_w)
+        ov = over.get(tk, 0.0)
+        head = (f"T5 funding (proportional_overweight; {DEVIATION})" if mode == "proportional_overweight" else
+                f"T5 funding (sgov_first setting: SGOV first, then the most overweight, then pro-rata, as Phase 3 "
+                f"plan_transfer; the {DEVIATION} makes proportional_overweight the default)")
+        txt = (f"{head}: sell {_num(n)} {tk} (${n * p:,.2f}) toward the ${T:,.2f} transfer to Section A "
+               f"(${need:,.2f} needed after ${h.cash:,.2f} cash on hand). {tk} is {cur_s} of the post-transfer "
+               f"value ${investable:,.2f} vs Phase 3 target {tgt_s}: ${ov:,.2f} "
+               f"{'overweight' if ov >= 0 else 'underweight'}")
+        if mode == "proportional_overweight" and tot_over > 0:
+            txt += f", {ov / tot_over * PP_:.1f}% of the ${tot_over:,.2f} total overweight"
+        txt += f"; ends at {fmt_w(post_w)}. No buys in the transfer run"
+        if tk in forced:
+            txt += f" (kept although under the ${cfg.min_trade_usd:,.2f} minimum: the transfer needs the cash)"
+        if swept:
+            txt += (f" | Cash sweep netted in: ${before:,.2f} raised over the transfer keeps {_num(swept)} {tk}, "
+                    f"so the sale is {_num(n)} instead of {_num(n + swept)}")
+        trades.append(Trade(ticker=tk, side="SELL", shares=n, price=p, amount=round(n * p, 2), from_weight=cur_w,
+                            to_weight=tgt_w, post_trade_weight=post_w, current_shares=current[tk],
+                            target_shares=current[tk] - n, reason=txt,
+                            drivers=["T5"] + (["sweep"] if swept else []),
+                            kind=KIND_T5_SWEEP if swept else KIND_T5))
+    trades.sort(key=lambda t: -t.amount)
+    return plan(trades, residual, [], before, n_sweep, "")
+
+
+PP_ = 100.0
 
 
 def _num(x: float) -> str:
