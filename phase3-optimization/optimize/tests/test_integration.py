@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from optimize import (DEFAULTS, SHARED_CONFIG_PATH, TriggerStates, build_targets, get_cfg,
+from optimize import (DEFAULTS, phase4_run_fields, sleeves_of, SHARED_CONFIG_PATH, TriggerStates, build_targets, get_cfg,
                       plan_transfer, shared_overrides, states_from_engine, to_phase4_targets)
 from optimize.config import BASE_TARGETS
 
@@ -41,7 +41,7 @@ def test_shared_config_broken_file_raises(tmp_path):
 def test_shared_config_value_flows_through(tmp_path):
     p = tmp_path / "t.toml"; p.write_text("[t1]\nsgov_defensive = 0.30\nsgov_escalation = 0.45\n")
     cfg = get_cfg({**shared_overrides(p)}, use_shared=False)
-    r = build_targets(TriggerStates(as_of=date(2029, 6, 30), t1_tier=1), cfg)
+    r = build_targets(TriggerStates(run_date=date(2029, 6, 30), t1_tier=1), cfg)
     assert r.sleeves["SGOV"] == A(0.30)
 
 
@@ -91,7 +91,7 @@ def _check_roundtrip(t4):
 
 
 def test_to_phase4_targets_shape_and_roundtrip():
-    r = build_targets(TriggerStates(as_of=date(2031, 1, 2), t2_active=True, t4_active=True, t1_tier=1))
+    r = build_targets(TriggerStates(run_date=date(2031, 1, 2), t2_active=True, t4_active=True, t1_tier=1))
     t4 = to_phase4_targets(r)
     json.dumps(t4)
     assert t4["base"] == "glide" and t4["glide_step"] == {"quarter": 2, "of": 10}   # ten-step default
@@ -100,7 +100,7 @@ def test_to_phase4_targets_shape_and_roundtrip():
 
 
 def test_to_phase4_targets_ips_base():
-    t4 = to_phase4_targets(build_targets(TriggerStates(as_of=date(2029, 3, 31))))
+    t4 = to_phase4_targets(build_targets(TriggerStates(run_date=date(2029, 3, 31))))
     assert t4["base"] == "ips" and t4["glide_step"] is None and t4["adjustments"] == []
 
 
@@ -120,31 +120,40 @@ EXPECTED_2031_01_02_T2 = {
 }
 
 
+def _fixture(name):
+    fx = ROOT / "recommend" / "tests" / "fixtures" / name
+    if not fx.exists():
+        pytest.skip(f"Phase 4 fixture {name} missing")
+    return json.loads(fx.read_text())
+
+
 def test_phase4_contract_accepts_our_targets_quarterly():
     c = _contract()
-    fx = ROOT / "recommend" / "tests" / "fixtures" / "quarterly_t6_t2.json"
-    if not fx.exists():
-        pytest.skip("Phase 4 fixture missing")
-    d = json.loads(fx.read_text())
-    jimmy_weights = d["targets"]["weights"]
-    r = build_targets(TriggerStates(as_of=date.fromisoformat(d["run_date"]), t2_active=True))
+    d = _fixture("quarterly_t6_t2.json")
+    asof = date.fromisoformat(d["data_timestamp"][:10])           # 2030-12-31 data date
+    run = date.fromisoformat(d["run_date"])                       # 2031-01-02 trade date
+    r = build_targets(TriggerStates(asof_date=asof, run_date=run, t2_active=True))
+    # ten-step default: glide 2/10 + T2
     assert r.weights == A(EXPECTED_2031_01_02_T2, abs=1e-12)
-    d["targets"] = to_phase4_targets(r)
-    run = c.RunInput.from_dict(d)                      # validates weights, caps, sum
-    assert run.targets.weights == A(r.weights)
-    # The old nine-step counting still reproduces Jimmy's hand-built fixture (2/9 glide + T2).
-    r9 = build_targets(TriggerStates(as_of=date(2031, 1, 2), t2_active=True),
-                       {"t6_convention": "nine_step_ends_q4_2032"})
-    assert r9.weights == A(jimmy_weights, abs=1e-6)
+    assert sleeves_of(r.steps[0].weights_after) == A(
+        {"SPMO": 0.30, "QUAL": 0.42, "GROWTH": 0.17, "SGOV": 0.11})
+    t4 = to_phase4_targets(r)
+    assert t4["glide_step"] == {"quarter": 2, "of": 10}
+    assert t4["notes"]["dates"] == {"asof_date": "2030-12-31", "run_date": "2031-01-02",
+                                    "glide_keyed_on": "quarter of (asof_date + 1 day) = quarter of run_date"}
+    d["targets"] = t4
+    d.update(phase4_run_fields(r))
+    assert phase4_run_fields(r) == {"run_date": "2031-01-02", "asof_date": "2030-12-31"}
+    ri = c.RunInput.from_dict(d)                      # validates weights, caps, sum
+    assert ri.run_date == run and ri.targets.weights == A(r.weights)
+    if hasattr(ri, "asof_date"):                      # Phase 4 contract carries the data date too
+        assert ri.asof_date == asof
+    # asof-only gives the same trade
+    assert build_targets(TriggerStates(asof_date=asof, t2_active=True)).weights == A(r.weights)
 
 
-@pytest.mark.xfail(reason="EXPECTED DIVERGENCE: Jimmy's quarterly_t6_t2.json was built on the old 9-step "
-                          "glide (2/9 at 2031-01-02). Pending his update to the ten-step values.", strict=False)
 def test_phase4_fixture_matches_new_default_glide():
-    fx = ROOT / "recommend" / "tests" / "fixtures" / "quarterly_t6_t2.json"
-    if not fx.exists():
-        pytest.skip("Phase 4 fixture missing")
-    d = json.loads(fx.read_text())
+    d = _fixture("quarterly_t6_t2.json")
     assert d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2, abs=1e-6)
     assert d["targets"]["glide_step"] == {"quarter": 2, "of": 10}
 
@@ -155,11 +164,14 @@ def test_phase4_contract_accepts_our_jan2033_transfer():
     if not fx.exists():
         pytest.skip("Phase 4 fixture missing")
     d = json.loads(fx.read_text())
-    as_of = date.fromisoformat(d["run_date"])
-    r = build_targets(TriggerStates(as_of=as_of))
+    run = date.fromisoformat(d["run_date"])
+    asof = date.fromisoformat(d["data_timestamp"][:10])
+    r = build_targets(TriggerStates(asof_date=asof, run_date=run))
+    assert r.sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
     h = {k: p["shares"] * p["price"] for k, p in d["holdings"]["positions"].items()}
     h["CASH"] = d["holdings"].get("cash", 0.0)
-    plan = plan_transfer(as_of, d["section_a_value"], h, r.weights)
+    plan = plan_transfer(run, d["section_a_value"], h, r.weights, asof_date=asof)
+    assert plan["run_date"] == d["run_date"] and plan["asof_date"] == asof.isoformat()
     assert plan["transfer"] == A(min(458_112 - d["section_a_value"], sum(h.values())))
     assert plan["funding_order"][0][0] == "SGOV"
     d["targets"] = to_phase4_targets(r, plan)

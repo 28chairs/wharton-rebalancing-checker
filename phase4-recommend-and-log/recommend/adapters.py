@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import csv
 import json
+import warnings
 from datetime import date
 from pathlib import Path
 from typing import Any, Mapping
 
-from .contract import Holdings, Position, RunInput, TargetWeights, UNIVERSE
+from .contract import Holdings, Position, RunInput, TargetWeights, UNIVERSE, next_weekday
 
 
 def _d(obj: Any) -> dict:
@@ -100,8 +101,11 @@ def triggers_from_engine(engine_result: Any) -> dict:
         run_type = "event"
     else:
         run_type = "monthly"
+    # Dates: asof_date = data date, run_date = next trading day. Phase 2 currently emits only
+    # `as_of` (the data date); `asof_date` / `run_date` are used when present.
     return {
-        "run_date": d.get("as_of"),
+        "asof_date": d.get("asof_date") or d.get("as_of"),
+        "run_date": d.get("run_date"),
         "triggers": [_d(v) for v in signals.values()],
         "run_type": run_type,
         "rebalance_due": d.get("rebalance_due"),
@@ -118,23 +122,44 @@ def targets_from_phase3(result: Any, transfer_plan: dict | None = None) -> dict:
     return to_phase4_targets(result, transfer_plan=transfer_plan)
 
 
+# >>> DEPRECATED Phase 2 weights fallback >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>
+# TODO(remove): Phase 3 (optimize/) is the ONLY source of target weights (coordinator decision,
+# Nov 29 2026). Delete this whole block, its test (test_deprecated_engine_fallback) and the
+# README "Deprecated" note once Nova confirms trigger_engine no longer emits target weights.
 def targets_from_engine_resolution(engine_result: Any) -> dict:
-    """Fallback when only Phase 2's resolver ran: final weights, no per-ticker adjustments
-    (its steps are group-level), so reasons name the driving triggers instead."""
+    """DEPRECATED. Fallback when only Phase 2's resolver ran: final weights, no per-ticker
+    adjustments (its steps are group-level), so reasons name the driving triggers instead."""
+    warnings.warn("targets_from_engine_resolution is deprecated: Phase 3 is the only source of target "
+                  "weights", DeprecationWarning, stacklevel=2)
     d = _d(engine_result)
     tr = d.get("transfer") or {}
     return {"weights": dict(d["target_weights"]), "base": "ips", "base_weights": None, "adjustments": [],
             "transfer_to_section_a": float(tr.get("amount") or tr.get("transfer") or 0.0),
-            "notes": {"source": "Phase 2 resolver (no Phase 3 per-ticker audit trail)"}}
+            "notes": {"source": "DEPRECATED Phase 2 resolver fallback (no Phase 3 per-ticker audit trail)"}}
+# <<< DEPRECATED Phase 2 weights fallback <<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<
 
 
 def build_run_input(engine_result: Any, holdings: Mapping, targets: Mapping | Any, *,
                     data_timestamp: str, section_a_value: float | None = None,
-                    run_date: date | str | None = None, run_type: str | None = None) -> RunInput:
-    """Assemble and validate a RunInput from Phase 1/2/3 outputs."""
+                    run_date: date | str | None = None, asof_date: date | str | None = None,
+                    run_type: str | None = None, cfg: Any = None) -> RunInput:
+    """Assemble and validate a RunInput from Phase 1/2/3 outputs.
+
+    If no run_date is given or emitted upstream, it's set to the next weekday after asof_date
+    and a warning is recorded (no exchange-holiday calendar)."""
     t = triggers_from_engine(engine_result)
+    if asof_date is not None:
+        t["asof_date"] = asof_date
     if run_date is not None:
         t["run_date"] = run_date
+    inferred_run = False
+    if not t.get("run_date"):
+        a = t["asof_date"] if isinstance(t["asof_date"], date) else date.fromisoformat(str(t["asof_date"]))
+        t["run_date"], inferred_run = next_weekday(a), True
+    if run_type is None:
+        t.pop("run_type", None)  # let the contract derive it from asof_date (quarter-end or not)
+        if not any("quarter-end" in r for r in t.get("rebalance_reasons", [])) and t.get("rebalance_due") is False:
+            t["run_type"] = "monthly"
     if run_type is not None:
         t["run_type"] = run_type
     tg = targets if isinstance(targets, TargetWeights) else targets_from_phase3(targets)
@@ -143,7 +168,11 @@ def build_run_input(engine_result: Any, holdings: Mapping, targets: Mapping | An
     if isinstance(holdings, Holdings):
         d["holdings"] = {"cash": holdings.cash,
                          "positions": {k: {"shares": p.shares, "price": p.price} for k, p in holdings.positions.items()}}
-    return RunInput.from_dict(d)
+    run = RunInput.from_dict(d, cfg)
+    if inferred_run:
+        run.warnings.append(f"run_date not provided upstream; set to {run.run_date}, the next weekday "
+                            f"after asof_date {run.asof_date}")
+    return run
 
 
 __all__ = ["holdings_from_values", "prices_from_phase1_latest", "holdings_from_phase1_snapshot",

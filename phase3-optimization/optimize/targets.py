@@ -17,6 +17,7 @@ from datetime import date
 
 from .checks import check_weights
 from .config import SLEEVE_NAMES, get_cfg
+from .dates import implied_trade_date
 from .mean_variance import mv_tilt
 from .schema import Step, TargetResult, TriggerStates
 
@@ -49,8 +50,9 @@ def glide_total_steps(cfg: dict | None = None) -> int:
     return span + 1 if _t6_conv(cfg) == "ten_step" else span
 
 
-def glide_step(as_of: date, cfg: dict | None = None) -> int:
-    """Glide step 0..N for the calendar quarter containing `as_of` (fraction = step/N).
+def glide_step(run_date: date, cfg: dict | None = None) -> int:
+    """Glide step 0..N for the calendar quarter containing the TRADE date `run_date`
+    (fraction = step/N). For a data date use glide_step_for_asof(asof_date).
 
     cfg["t6_convention"]:
       "ten_step" (default, coordinator decision 2026-11-29; PRD §4 T6 "by January 2033"):
@@ -63,11 +65,17 @@ def glide_step(as_of: date, cfg: dict | None = None) -> int:
           month 60 = Jan 2033) at each quarter start.
     """
     cfg = get_cfg(cfg)
-    q = _qidx(as_of.year, (as_of.month - 1) // 3 + 1)
+    q = _qidx(run_date.year, (run_date.month - 1) // 3 + 1)
     elapsed = q - _qidx(*cfg["t6_start"])
     if _t6_conv(cfg) != "backtest":
         elapsed += 1
     return max(0, min(glide_total_steps(cfg), elapsed))
+
+
+def glide_step_for_asof(asof_date: date, cfg: dict | None = None) -> int:
+    """Glide step for trades made after data date `asof_date` (dates.py convention):
+    the step of the quarter containing asof_date + 1 day. asof 2030-12-31 -> 2/10."""
+    return glide_step(implied_trade_date(asof_date), cfg)
 
 
 def sleeves_of(weights: dict) -> dict:
@@ -120,7 +128,7 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
     cfg = get_cfg(cfg)
     steps, notes = [], []
     total = glide_total_steps(cfg)
-    step = states.t6_step if states.t6_step is not None else glide_step(states.as_of, cfg)
+    step = states.t6_step if states.t6_step is not None else glide_step(states.trade_date, cfg)
     if not 0 <= step <= total:
         raise ValueError(f"t6_step must be in [0, {total}], got {step}")
 
@@ -197,5 +205,5 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
         w = _apply_t1(w, states.t1_tier, cfg, steps, notes)
 
     w = {k: (0.0 if abs(v) < 1e-15 else v) for k, v in w.items()}
-    return TargetResult(as_of=states.as_of, weights=w, sleeves=sleeves_of(w), steps=steps,
+    return TargetResult(asof_date=states.asof_date, run_date=states.trade_date, weights=w, sleeves=sleeves_of(w), steps=steps,
                         mv_tilt=mv, checks=check_weights(w, cfg), notes=notes)

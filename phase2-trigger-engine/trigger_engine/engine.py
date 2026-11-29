@@ -14,7 +14,7 @@ from typing import Dict, List, Optional
 from .config import Config, load_config
 from .inputs import CheckerInputs
 from .rules import (FIRED, RELEASED, SKIPPED, TriggerResult, evaluate_t1, evaluate_t2, evaluate_t3,
-                    evaluate_t4, evaluate_t5, evaluate_t6)
+                    evaluate_t4, evaluate_t5, evaluate_t6, is_quarter_end)
 from .resolver import order_fired
 from .state import EngineState
 from .trading_calendar import next_trading_day
@@ -35,12 +35,15 @@ class EngineResult:
     changed: List[str]                  # triggers whose status is fired or released this run
     state: EngineState                  # persist and pass to the next run (and to Phase 3)
     warnings: List[str] = field(default_factory=list)
+    rebalance_due: bool = False         # quarter-end data date, or any trigger fired/released (no weights implied)
+    rebalance_reasons: List[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {"output_version": OUTPUT_VERSION, "asof_date": self.as_of.isoformat(),
                 "run_date": self.run_date.isoformat(), "as_of": self.as_of.isoformat(), "disclaimer": DISCLAIMER,
                 "fired": self.fired, "fired_detail": self.fired_detail, "changed": self.changed,
                 "signals": {k: v.to_dict() for k, v in self.signals.items()},
+                "rebalance_due": self.rebalance_due, "rebalance_reasons": self.rebalance_reasons,
                 "warnings": self.warnings, "state": self.state.to_dict()}
 
     def to_json(self, **kw) -> str:
@@ -73,10 +76,13 @@ def evaluate(inputs: CheckerInputs, state: Optional[EngineState] = None,
                             run_date=run_date.isoformat(), t1=o1.state, t2=o2.state, t3=o3.state, t4=o4.state)
     order = cfg.resolver.priority
     detail = order_fired(signals, cfg)
+    changed = [t for t in order if signals[t].status in (FIRED, RELEASED)]
+    reasons = (["quarter-end rebalance"] if is_quarter_end(as_of, cfg) else []) + \
+              [f"{t} {signals[t].status}" for t in changed if t != "T6"]
     return EngineResult(as_of=as_of, run_date=run_date, signals=signals,
                         fired=[d["trigger"] for d in detail], fired_detail=detail,
-                        changed=[t for t in order if signals[t].status in (FIRED, RELEASED)],
-                        state=new_state, warnings=warnings)
+                        changed=changed, state=new_state, warnings=warnings,
+                        rebalance_due=bool(reasons), rebalance_reasons=reasons)
 
 
 def _incomplete_month(inputs: CheckerInputs, state: EngineState, cfg: Config) -> EngineResult:

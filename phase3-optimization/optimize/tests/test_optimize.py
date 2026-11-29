@@ -15,7 +15,7 @@ PRE = date(2029, 6, 30)          # before the glide
 
 
 def S(**kw):
-    kw.setdefault("as_of", PRE)
+    kw.setdefault("run_date", PRE)
     return TriggerStates(**kw)
 
 
@@ -91,7 +91,7 @@ def test_glide_linear_and_end_mix(cfg, n):
         assert s["GROWTH"] == A(0.20 + a * (0.05 - 0.20))
         assert s["SGOV"] == A(0.05 + a * (0.35 - 0.05))
         assert sum(glide_weights(k, cfg).values()) == A(1.0)
-    r = build_targets(TriggerStates(as_of=date(2033, 1, 2)))
+    r = build_targets(TriggerStates(run_date=date(2033, 1, 2)))
     assert sl(r) == {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35}
     assert r.weights["MSFT"] == A(0.03 * 0.25)  # growth names keep PRD proportions
     assert r.steps[0].trigger == "T6" and "step 10 of 10" in r.steps[0].description
@@ -146,14 +146,14 @@ def test_t1_invalid_tier():
 # ------------------------------------------------------------------ T1 vs T6 (max, never added)
 def test_t1_vs_glide_glide_higher_wins():
     # Jan 2033 glide SGOV 35%; tier 1 also 35% -> stays 35%, not 70%
-    r = build_targets(TriggerStates(as_of=date(2033, 1, 2), t1_tier=1))
+    r = build_targets(TriggerStates(run_date=date(2033, 1, 2), t1_tier=1))
     assert sl(r) == {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35}
     assert any("glide level kept" in n for n in r.notes)
 
 
 def test_t1_vs_glide_t1_higher_wins():
     d = date(2032, 1, 2)
-    r = build_targets(TriggerStates(as_of=d, t1_tier=2))
+    r = build_targets(TriggerStates(run_date=d, t1_tier=2))
     g = sleeves_of(glide_weights(glide_step(d)))
     assert g["SGOV"] < 0.50
     assert r.sleeves["SGOV"] == A(0.50)
@@ -162,7 +162,7 @@ def test_t1_vs_glide_t1_higher_wins():
 
 
 def test_t1_vs_glide_mid_glide_tier1():
-    r = build_targets(TriggerStates(as_of=date(2031, 4, 1), t1_tier=1), BT)  # backtest step 2: SGOV 11.67%
+    r = build_targets(TriggerStates(run_date=date(2031, 4, 1), t1_tier=1), BT)  # backtest step 2: SGOV 11.67%
     assert sleeves_of(glide_weights(2, BT))["SGOV"] == A(0.05 + 0.30 * 2 / 9)
     assert r.sleeves["SGOV"] == A(0.35)
 
@@ -179,7 +179,7 @@ def test_t2_inactive_no_shift():
 
 
 def test_t2_shift_limited_by_spmo_weight_end_of_glide():
-    r = build_targets(TriggerStates(as_of=date(2033, 1, 2), t2_active=True))
+    r = build_targets(TriggerStates(run_date=date(2033, 1, 2), t2_active=True))
     assert r.sleeves["SPMO"] == A(0.0) and r.sleeves["QUAL"] == A(0.60)
     assert r.checks["ok"]
 
@@ -312,7 +312,7 @@ def test_t3_rejects_non_sleeve_name():
 
 # ------------------------------------------------------------------ all triggers together
 def test_everything_on_in_jan_2033_passes_checks():
-    r = build_targets(TriggerStates(as_of=date(2033, 1, 2), t1_tier=2, t2_active=True, t4_active=True,
+    r = build_targets(TriggerStates(run_date=date(2033, 1, 2), t1_tier=2, t2_active=True, t4_active=True,
                                     t3={"NWSA": T3Name(2, True), "SHOP": T3Name(2, True)}))
     assert r.sleeves["QUAL"] + r.sleeves["SPMO"] + r.sleeves["GROWTH"] == A(0.50)
     assert r.sleeves["SGOV"] == A(0.50)
@@ -323,7 +323,7 @@ def test_everything_on_in_jan_2033_passes_checks():
 def test_randomized_states_always_valid():
     rnd = random.Random(7)
     for _ in range(500):
-        st = TriggerStates(as_of=date(rnd.randint(2028, 2034), rnd.randint(1, 12), 1),
+        st = TriggerStates(run_date=date(rnd.randint(2028, 2034), rnd.randint(1, 12), 1),
                            t1_tier=rnd.choice([0, 1, 2]), t2_active=rnd.random() < .5, t4_active=rnd.random() < .5,
                            t3={n: T3Name(rnd.randint(0, 3), rnd.random() < .5) for n in rnd.sample(SLEEVE_NAMES, 3)})
         r = build_targets(st, {"equity_adjustment_mode": rnd.choice(["prd_literal", "backtest"]),
@@ -403,7 +403,7 @@ def test_project_reserve_short_projection_but_fr_above_95_no_watch():
 
 
 def _b_end():
-    tgt = build_targets(TriggerStates(as_of=date(2033, 1, 2))).weights
+    tgt = build_targets(TriggerStates(run_date=date(2033, 1, 2))).weights
     return tgt, {k: 200_000 * v for k, v in tgt.items()}   # B = $200k at end mix (SGOV $70k)
 
 
@@ -449,13 +449,14 @@ def test_t5_transfer_only_january_2033():
 
 # ------------------------------------------------------------------ schema
 def test_from_dict_roundtrip_json():
-    payload = {"as_of": "2031-01-02", "t1_tier": 0, "t2_active": True, "t4_active": False,
+    payload = {"asof_date": "2030-12-31", "run_date": "2031-01-02", "t1_tier": 0, "t2_active": True, "t4_active": False,
                "t3": {"NWSA": {"fails": 2, "confirmed": False}},
                "t2_mv": {"spmo": [0.01] * 12, "qual": [0.02] * 12}, "inputs": {"t4_z": 1.2}}
     st = TriggerStates.from_dict(payload)
     r = build_targets(st)
     d = r.to_dict()
     json.dumps(d)
-    assert d["as_of"] == "2031-01-02" and d["checks"]["ok"]
+    assert d["asof_date"] == "2030-12-31" and d["run_date"] == "2031-01-02" and d["checks"]["ok"]
+    assert r.sleeves["SGOV"] == A(0.11)
     with pytest.raises(ValueError):
-        TriggerStates.from_dict({"as_of": "2031-01-02", "bogus": 1})
+        TriggerStates.from_dict({"run_date": "2031-01-02", "bogus": 1})

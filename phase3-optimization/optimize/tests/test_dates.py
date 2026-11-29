@@ -1,0 +1,123 @@
+"""Date convention: asof_date = data date, run_date = next trading day (trade date)."""
+import warnings
+from datetime import date
+
+import pytest
+
+from optimize import (TriggerStates, build_targets, glide_step, glide_step_for_asof, plan_transfer,
+                      sleeves_of, states_from_engine, to_phase4_targets)
+
+A = pytest.approx
+
+# (asof_date, run_date, step) under the ten-step default. run_date = next trading day.
+TABLE = [
+    (date(2030, 6, 30), date(2030, 7, 1), 0),
+    (date(2030, 8, 31), date(2030, 9, 3), 0),     # monthly run, still pre-glide
+    (date(2030, 9, 30), date(2030, 10, 1), 1),    # Q4 2030 first move
+    (date(2030, 10, 31), date(2030, 11, 3), 1),
+    (date(2030, 12, 31), date(2031, 1, 2), 2),
+    (date(2031, 1, 31), date(2031, 2, 3), 2),
+    (date(2031, 3, 31), date(2031, 4, 1), 3),
+    (date(2031, 6, 30), date(2031, 7, 1), 4),
+    (date(2031, 9, 30), date(2031, 10, 1), 5),
+    (date(2031, 12, 31), date(2032, 1, 2), 6),
+    (date(2032, 3, 31), date(2032, 4, 1), 7),
+    (date(2032, 6, 30), date(2032, 7, 1), 8),
+    (date(2032, 9, 30), date(2032, 10, 1), 9),
+    (date(2032, 12, 31), date(2033, 1, 3), 10),   # January 2033 trade = 10/50/5/35
+    (date(2033, 1, 31), date(2033, 2, 1), 10),
+]
+
+
+@pytest.mark.parametrize("asof,run,step", TABLE)
+def test_asof_and_run_date_give_the_same_step(asof, run, step):
+    assert glide_step_for_asof(asof) == step
+    assert glide_step(run) == step                      # unchanged trade-date behaviour
+    w = [build_targets(TriggerStates(**kw)).weights
+         for kw in ({"asof_date": asof}, {"run_date": run}, {"asof_date": asof, "run_date": run})]
+    assert w[0] == A(w[1]) and w[1] == A(w[2])
+
+
+def test_quarter_end_asof_gives_next_quarter_step():
+    # the data date 2030-12-31 is in Q4 2030, but the trade is in Q1 2031 -> 2/10, not 1/10
+    r = build_targets(TriggerStates(asof_date=date(2030, 12, 31)))
+    assert r.run_date == date(2031, 1, 1) and r.asof_date == date(2030, 12, 31)
+    assert r.sleeves == A({"SPMO": 0.30, "QUAL": 0.42, "GROWTH": 0.17, "SGOV": 0.11})
+
+
+def test_january_2033_trading_lands_on_end_mix():
+    r = build_targets(TriggerStates(asof_date=date(2032, 12, 31), run_date=date(2033, 1, 3)))
+    assert r.sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
+    assert "step 10 of 10" in r.steps[0].description
+
+
+def test_inconsistent_dates_refused():
+    with pytest.raises(ValueError):          # run before data
+        TriggerStates(asof_date=date(2031, 1, 31), run_date=date(2031, 1, 2))
+    with pytest.raises(ValueError):          # stale data: Nov data traded in Q1 -> steps differ
+        TriggerStates(asof_date=date(2030, 11, 30), run_date=date(2031, 1, 2))
+    with pytest.raises(ValueError):
+        TriggerStates()
+
+
+def test_deprecated_as_of_alias_means_trade_date():
+    with pytest.warns(DeprecationWarning):
+        st = TriggerStates(as_of=date(2031, 1, 2))
+    assert st.run_date == date(2031, 1, 2) and st.as_of is None
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        r = build_targets(TriggerStates(as_of=date(2031, 1, 2)))
+        assert r.as_of == date(2031, 1, 2)    # deprecated read alias = run_date
+        with pytest.raises(ValueError):
+            TriggerStates(as_of=date(2031, 1, 2), run_date=date(2031, 1, 3))
+    assert TriggerStates.from_dict({"run_date": "2031-01-02"}).run_date == date(2031, 1, 2)
+    assert TriggerStates.from_dict({"asof_date": "2030-12-31T16:00:00-05:00"}).asof_date == date(2030, 12, 31)
+
+
+# ------------------------------------------------------------------ T5 gate = trade date
+def _h():
+    tgt = build_targets(TriggerStates(run_date=date(2033, 1, 3))).weights
+    return tgt, {k: 200_000 * v for k, v in tgt.items()}
+
+
+def test_t5_gate_uses_trade_date_from_asof():
+    tgt, h = _h()
+    p = plan_transfer(None, 400_000, h, tgt, asof_date=date(2032, 12, 31))   # trade date 2033-01-01
+    assert p["transfer"] == A(58_112) and p["run_date"] == "2033-01-01" and p["asof_date"] == "2032-12-31"
+    p = plan_transfer(date(2033, 1, 3), 400_000, h, tgt, asof_date=date(2032, 12, 31))
+    assert p["run_date"] == "2033-01-03"
+
+
+def test_t5_gate_refuses_by_trade_date():
+    tgt, h = _h()
+    with pytest.raises(ValueError):          # data date 2032-11-30 -> trade in Dec 2032
+        plan_transfer(None, 400_000, h, tgt, asof_date=date(2032, 11, 30))
+    with pytest.raises(ValueError):          # data date in January 2033, trade in February
+        plan_transfer(None, 400_000, h, tgt, asof_date=date(2033, 1, 31))
+    with pytest.raises(ValueError):
+        plan_transfer(date(2032, 12, 31), 400_000, h, tgt)
+
+
+# ------------------------------------------------------------------ Phase 2 mapping
+STATE = {"version": 1, "last_as_of": "2030-12-31", "t1": {"stage": "normal"}, "t2": {"active": True},
+         "t3": {"cuts": {}}, "t4": {"active": False}}
+
+
+def test_engine_state_last_as_of_is_asof_date():
+    st = states_from_engine(STATE, run_date=date(2031, 1, 2))
+    assert st.asof_date == date(2030, 12, 31) and st.run_date == date(2031, 1, 2)
+    assert build_targets(st).sleeves["SGOV"] == A(0.11)
+
+
+def test_engine_result_dict_as_of_is_asof_date():
+    res = {"output_version": 2, "as_of": "2030-12-31", "state": STATE, "signals": {}}
+    st = states_from_engine(res)
+    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 1)
+    with pytest.raises(ValueError):
+        states_from_engine(res, date(2030, 11, 30))     # explicit asof disagrees with Phase 2
+
+
+def test_phase4_dates_in_notes():
+    r = build_targets(TriggerStates(asof_date=date(2030, 12, 31), run_date=date(2031, 1, 2)))
+    t = to_phase4_targets(r)
+    assert t["notes"]["dates"]["asof_date"] == "2030-12-31" and t["notes"]["dates"]["run_date"] == "2031-01-02"

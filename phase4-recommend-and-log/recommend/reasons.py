@@ -37,14 +37,28 @@ def _strip_tid(t: TriggerResult, text: str) -> str:
     return text.rstrip(".")
 
 
+def first(o: dict, *keys: str) -> Any:
+    """First present, non-None value among keys (Phase 2 renamed some keys to DATA_FORMATS v1.1)."""
+    for k in keys:
+        if o.get(k) is not None:
+            return o[k]
+    return None
+
+
+T1_DD = ("t1_sp500_dd", "drawdown")
+T1_ABOVE = ("above_sma10", "above_ma10")
+T4_Z = ("t4_relpb_z", "zscore")
+
+
 def _template(t: TriggerResult) -> str | None:
     o = t.observed
     if not o:
         return None
-    if t.id == "T1" and "drawdown" in o:
-        s = f"S&P {_fpct(-abs(float(o['drawdown'])))} from 52-wk high"
-        if "above_ma10" in o and o["above_ma10"] is not None:
-            s += ", above 10-mo MA" if o["above_ma10"] else ", below 10-mo MA"
+    if t.id == "T1" and first(o, *T1_DD) is not None:
+        s = f"S&P {_fpct(-abs(float(first(o, *T1_DD))))} from 52-wk high"
+        above = first(o, *T1_ABOVE)
+        if above is not None:
+            s += ", above 10-mo MA" if above else ", below 10-mo MA"
         stage = o.get("stage_after")
         if stage and stage != "normal":
             s += f"; {stage}"
@@ -77,10 +91,11 @@ def _template(t: TriggerResult) -> str | None:
         if o.get("active_cuts"):
             s += f"; cutting {', '.join(o['active_cuts'])}"
         return s
-    if t.id == "T4" and "zscore" in o:
-        s = f"z = {float(o['zscore']):.2f}"
-        if o.get("rise_12m") is not None:
-            s += f", rel. P/B {_fpct(o['rise_12m'])} in 12 mo"
+    if t.id == "T4" and first(o, *T4_Z) is not None:
+        s = f"z = {float(first(o, *T4_Z)):.2f}"
+        rise = first(o, "rise_12m_pct", "rise_12m")
+        if rise is not None:
+            s += f", rel. P/B {_fpct(rise)} in 12 mo"
         return s
     if t.id == "T5":
         if "transfer" in o and o.get("transfer"):
@@ -96,7 +111,7 @@ def _template(t: TriggerResult) -> str | None:
     if t.id == "T6" and "step" in o:
         if t.status == STATUS_NOT_SCHEDULED:
             return None
-        return f"glide step {o['step']} of {o.get('steps', 9)} toward 10/50/5/35"
+        return f"glide step {o['step']} of {o.get('steps', 10)} toward 10/50/5/35"
     return None
 
 
@@ -162,9 +177,9 @@ def trade_reason(run: RunInput, ticker: str, current_w: float, target_w: float) 
         rebalance_driver = "rebalance"
 
     if tg.transfer_to_section_a > 0 and ticker == "SGOV":
-        parts.append((1e9, 0, "T5", f"T5: Jan 2033 transfer ${tg.transfer_to_section_a:,.2f} to Section A, "
-                                    f"funded from SGOV first; weights are of the remaining "
-                                    f"${run.holdings.market_value - tg.transfer_to_section_a:,.2f}"))
+        parts.append((1e9, 0, "T5", f"T5: Jan 2033 transfer ${tg.transfer_to_section_a:,.2f} to Section A; "
+                                    f"the remaining ${run.holdings.market_value - tg.transfer_to_section_a:,.2f} "
+                                    f"is set to Phase 3's post-transfer targets"))
 
     adjs = [a for a in tg.adjustments if a.ticker == ticker and abs(a.delta) > 1e-9]
     for a in adjs:

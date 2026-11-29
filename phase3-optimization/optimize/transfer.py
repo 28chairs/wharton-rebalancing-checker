@@ -7,8 +7,10 @@ books (B' = B - T, A' = A + T); nothing here trades inside Section A.
 from __future__ import annotations
 
 from datetime import date
+from typing import Optional
 
 from .config import get_cfg
+from .dates import resolve_trade_date, to_date
 
 
 def reserve_required(cfg: dict | None = None) -> float:
@@ -26,7 +28,9 @@ def path_value(year: int, cfg: dict | None = None) -> float:
 
 
 def project_reserve(a_value: float, year: int, cfg: dict | None = None) -> dict:
-    """January watch check (2029-2032). Reports the projected gap; NO earmark (PRD §4 T5)."""
+    """January watch check (2029-2032). Reports the projected gap; NO earmark (PRD §4 T5).
+    `year` = the year of the January trade date (run_date); `a_value` = Section A at the
+    data date, normally Dec 31 of the prior year (= A at the start of `year`)."""
     cfg = get_cfg(cfg)
     if a_value is None or a_value < 0:
         raise ValueError("Section A value must be a non-negative number")
@@ -42,25 +46,32 @@ def project_reserve(a_value: float, year: int, cfg: dict | None = None) -> dict:
             "in_watch_window": year in cfg["t5_watch_years"], "earmark": 0.0}
 
 
-def is_transfer_date(as_of: date, cfg: dict | None = None) -> bool:
+def is_transfer_date(run_date: date, cfg: dict | None = None) -> bool:
+    """Gate on the TRADE date (run_date): the transfer is a cash movement made in January 2033.
+    The matching data date is normally 2032-12-31 (A_2033 = Section A at the start of 2033)."""
     cfg = get_cfg(cfg)
-    return as_of.year == cfg["t5_transfer_year"] and as_of.month == cfg["t5_transfer_month"]
+    return run_date.year == cfg["t5_transfer_year"] and run_date.month == cfg["t5_transfer_month"]
 
 
-def plan_transfer(as_of: date, a_value: float, b_holdings: dict, b_targets: dict,
-                  cfg: dict | None = None) -> dict:
+def plan_transfer(run_date: Optional[date], a_value: float, b_holdings: dict, b_targets: dict,
+                  cfg: dict | None = None, *, asof_date: Optional[date] = None) -> dict:
     """T = min(max(0, R - A_2033), B_2033), funded from Section B's SGOV first, then from the
     most overweight holdings (vs `b_targets` at the post-transfer value B - T), then
     pro-rata across what is left.
 
+    run_date:   trade date (January 2033). May be None if asof_date is given (then asof + 1 day).
+    asof_date:  data date the A and B values are from (normally 2032-12-31). Optional.
     b_holdings: Section B dollars by name (SPMO, QUAL, SGOV, sleeve names).
     b_targets:  Section B target weights after the transfer (normally build_targets(...).weights
                 for January 2033, i.e. the 10/50/5/35 end mix).
     """
     cfg = get_cfg(cfg)
-    if not is_transfer_date(as_of, cfg):
-        # PRD §8: no withdrawals before 2033; T5 acts in January 2033 only.
-        raise ValueError(f"T5 transfer only allowed in {cfg['t5_transfer_year']}-{cfg['t5_transfer_month']:02d}; got {as_of}")
+    asof_date, run_date = to_date(asof_date), to_date(run_date)
+    trade = resolve_trade_date(asof_date, run_date)
+    if not is_transfer_date(trade, cfg):
+        # PRD §8: no withdrawals before 2033; T5 acts in January 2033 only (gate = trade date).
+        raise ValueError(f"T5 transfer only allowed with a trade date in {cfg['t5_transfer_year']}-"
+                         f"{cfg['t5_transfer_month']:02d}; got trade date {trade} (asof_date {asof_date})")
     if any(v < 0 for v in b_holdings.values()):
         raise ValueError("negative Section B holding")
     B = sum(b_holdings.values())
@@ -92,7 +103,8 @@ def plan_transfer(as_of: date, a_value: float, b_holdings: dict, b_targets: dict
             sales[k] += s; order.append((k, s))
         left = {k: b_holdings[k] - sales[k] for k in b_holdings}
         rem = 0.0
-    return {"as_of": as_of.isoformat(), "A_before": a_value, "B_before": B, "reserve": R,
+    return {"run_date": trade.isoformat(), "asof_date": asof_date.isoformat() if asof_date else None,
+            "A_before": a_value, "B_before": B, "reserve": R,
             "shortfall": shortfall, "transfer": T, "sales": sales, "funding_order": order,
             "A_after": a_value + T, "B_after": B - T, "fully_funded": a_value + T >= R - 1e-6,
             "uncovered": max(0.0, shortfall - T)}

@@ -26,8 +26,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Iterable
 
-from .contract import TRIGGER_IDS, RunInput
-from .reasons import trigger_summary
+from .contract import TRIGGER_IDS, TRIGGER_PRIORITY, RunInput
+from .reasons import first, not_fired_line, trigger_summary
 from .trades import TradePlan
 
 SCHEMA_VERSION = 1
@@ -70,7 +70,7 @@ def _check_human(name: str, role: str) -> str:
 
 def make_run_id(run: RunInput, plan: TradePlan) -> str:
     digest = hashlib.sha256(_canon({
-        "d": run.run_date.isoformat(), "ts": run.data_timestamp,
+        "d": run.run_date.isoformat(), "a": str(run.asof_date), "ts": run.data_timestamp,
         "w": run.targets.weights, "h": {k: [p.shares, p.price] for k, p in run.holdings.positions.items()},
         "c": run.holdings.cash, "t": [t.id + t.status for t in run.triggers],
     }).encode()).hexdigest()
@@ -174,7 +174,10 @@ class DecisionLog:
             "event": EV_RECOMMENDATION,
             "run_id": run_id,
             "run_date": run.run_date.isoformat(),
+            "asof_date": run.asof_date.isoformat() if run.asof_date else None,
+            "asof_inferred": run.asof_inferred,
             "data_timestamp": run.data_timestamp,
+            "input_warnings": list(run.warnings),
             "run_type": run.run_type,
             "rebalance_reasons": run.rebalance_reasons,
             "section_b_value": round(plan.section_b_value, 2),
@@ -185,6 +188,10 @@ class DecisionLog:
             "triggers_fired": [t.id for t in run.driving],
             "target_weights": run.targets.weights,
             "target_notes": run.targets.notes,
+            "glide_step": run.targets.glide_step,
+            "not_fired_summary": not_fired_line(run),
+            "settings": {"min_trade_usd": plan.min_trade_usd, "sweep_to": plan.sweep_to,
+                         "fractional": any(not float(t.shares).is_integer() for t in plan.trades)},
             "transfer_to_section_a": plan.transfer_to_section_a,
             "trades": [t.to_dict() for t in plan.trades],
             "residual_cash": plan.residual_cash,
@@ -249,7 +256,8 @@ class DecisionLog:
     def _run_rows(self) -> Iterable[dict]:
         for r in self._recs():
             st = self.status(r["run_id"])
-            row = {"run_id": r["run_id"], "run_date": r["run_date"], "data_timestamp": r["data_timestamp"],
+            row = {"run_id": r["run_id"], "run_date": r["run_date"], "asof_date": r.get("asof_date", ""),
+                   "data_timestamp": r["data_timestamp"],
                    "run_type": r["run_type"], "section_b_value": r["section_b_value"],
                    "triggers_fired": " ".join(r["triggers_fired"])}
             trig = {t["id"]: t for t in r["triggers"]}
@@ -276,7 +284,8 @@ class DecisionLog:
         for r in self._recs():
             st = self.status(r["run_id"])
             for t in r["trades"]:
-                yield {"run_id": r["run_id"], "run_date": r["run_date"], "ticker": t["ticker"],
+                yield {"run_id": r["run_id"], "run_date": r["run_date"], "asof_date": r.get("asof_date", ""),
+                       "kind": t.get("kind", "rebalance"), "ticker": t["ticker"],
                        "side": t["side"], "shares": t["shares"], "price": t["price"], "amount": t["amount"],
                        "from_weight": round(t["from_weight"], 6), "to_weight": round(t["to_weight"], 6),
                        "post_trade_weight": round(t["post_trade_weight"], 6), "reason": t["reason"],
@@ -290,3 +299,108 @@ class DecisionLog:
                    "actor": e.get("approver") or e.get("executed_by") or "checker",
                    "decision": e.get("decision", ""), "t3_confirmed": e.get("t3_confirmed", ""),
                    "note": e.get("note", ""), "prev_hash": e["prev_hash"], "entry_hash": e["entry_hash"]}
+
+
+# -- Phase 6 export (report/INPUT_SCHEMA.md, "Phase 4 (Jimmy): --phase4 DIR") ------------------
+PHASE6_COLUMNS = [
+    # required, in schema order
+    "run_date", "data_timestamp", "triggers_fired", "reason", "approval_status",
+    # recommended, in schema order
+    "approved_by", "approved_at", "executed", "section_b_value",
+    "trade_ticker", "trade_side", "from_weight", "to_weight", "amount_usd", "shares",
+    "t1_sp500_dd", "t1_sp500_close", "t1_sma10", "t1_state",
+    "t2_streak_months", "t2_cum_shortfall", "t2_state", "t2_mv_tilt",
+    "t3_fails",
+    "t4_relpb_z", "t4_relpb_d12", "t4_state",
+    "t5_funding_ratio", "t5_projected_gap",
+    "t6_step",
+    "not_fired_summary",
+    # extra columns (allowed by the schema, passed through)
+    "asof_date", "run_id", "trade_kind",
+]
+
+
+def _blank(v: Any) -> Any:
+    return "" if v is None else v
+
+
+def _phase6_run_fields(r: dict) -> dict:
+    """Run-level Phase 6 columns from one recommendation entry."""
+    import math
+    trig = {t["id"]: t for t in r["triggers"]}
+    o = {tid: (trig.get(tid) or {}).get("observed") or {} for tid in TRIGGER_IDS}
+    st = {tid: (trig.get(tid) or {}).get("status", "") for tid in TRIGGER_IDS}
+    rank = {t: i for i, t in enumerate(TRIGGER_PRIORITY)}
+    fired = sorted(r.get("triggers_fired") or [], key=lambda t: rank.get(t, 99))
+
+    d12 = first(o["T4"], "t4_relpb_d12")
+    if d12 is None:  # older Phase 2 output: simple 12-month change -> log change
+        simple = first(o["T4"], "rise_12m_pct", "rise_12m")
+        d12 = round(math.log1p(float(simple)), 6) if simple is not None else None
+    tilt = (r.get("target_notes") or {}).get("t2_mv_tilt_pp")
+    names = o["T3"].get("names") or {}
+    gs = r.get("glide_step") or {}
+    t6 = o["T6"].get("step_label") or (
+        f"{o['T6']['step']} of {o['T6'].get('steps')}" if o["T6"].get("step") is not None and st["T6"] != "not_scheduled"
+        else (f"{gs['quarter']} of {gs['of']}" if gs.get("quarter") is not None else ""))
+    if st["T6"] == "not_scheduled":
+        t6 = ""
+    return {
+        "triggers_fired": ";".join(fired),
+        "section_b_value": r["section_b_value"],
+        "t1_sp500_dd": _blank(first(o["T1"], "t1_sp500_dd", "drawdown")),
+        "t1_sp500_close": _blank(first(o["T1"], "t1_sp500_close", "sp500_close")),
+        "t1_sma10": _blank(first(o["T1"], "t1_sma10", "sp500_ma10")),
+        "t1_state": o["T1"].get("stage_after") or st["T1"],
+        "t2_streak_months": _blank(o["T2"].get("months_trailing")),
+        "t2_cum_shortfall": _blank(o["T2"].get("total_difference")),
+        "t2_state": st["T2"],
+        "t2_mv_tilt": "" if tilt is None else round(float(tilt) / 100.0, 6),
+        "t3_fails": ";".join(f"{n}:{d.get('failed', d.get('fails', ''))}" for n, d in names.items()),
+        "t4_relpb_z": _blank(first(o["T4"], "t4_relpb_z", "zscore")),
+        "t4_relpb_d12": _blank(d12),
+        "t4_state": st["T4"],
+        "t5_funding_ratio": _blank(o["T5"].get("funded_ratio")),
+        "t5_projected_gap": _blank(o["T5"].get("projected_gap")),
+        "t6_step": t6,
+        "not_fired_summary": r.get("not_fired_summary", ""),
+        "asof_date": r.get("asof_date") or "",
+        "run_id": r["run_id"],
+    }
+
+
+def phase6_rows(log: "DecisionLog") -> list[dict]:
+    rows = []
+    for r in log._recs():
+        s = log.status(r["run_id"])
+        base = {"run_date": r["run_date"], "data_timestamp": r["data_timestamp"],
+                "approval_status": s.approval_status, "approved_by": s.approver or "",
+                "approved_at": s.approved_at or "", "executed": s.executed, **_phase6_run_fields(r)}
+        trades = r["trades"] or [None]
+        for t in trades:
+            row = dict(base)
+            if t is None:  # a run with no trades = one row with blank trade fields
+                row.update(reason=r.get("no_trade_reason") or "No trades: holdings already at target.",
+                           trade_ticker="", trade_side="", from_weight="", to_weight="", amount_usd="",
+                           shares="", trade_kind="")
+            else:
+                row.update(reason=t["reason"], trade_ticker=t["ticker"], trade_side=t["side"],
+                           from_weight=round(t["from_weight"], 6), to_weight=round(t["to_weight"], 6),
+                           amount_usd=t["amount"], shares=t["shares"], trade_kind=t.get("kind", "rebalance"))
+            rows.append({c: row.get(c, "") for c in PHASE6_COLUMNS})
+    return rows
+
+
+def export_phase6(log: "DecisionLog", out_dir: str | Path) -> Path:
+    """Write DIR/decision_log.csv for ``generate_report.py --phase4 DIR``. Rebuilt from the
+    append-only JSONL each time (approval columns reflect the latest approval events)."""
+    log.verify()
+    out = Path(out_dir) / "decision_log.csv"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".csv.tmp")
+    with open(tmp, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=PHASE6_COLUMNS)
+        w.writeheader()
+        w.writerows(phase6_rows(log))
+    os.replace(tmp, out)
+    return out

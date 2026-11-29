@@ -171,13 +171,13 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
                 for t in trades:   # keep the main row's post-trade weight in step
                     if t.ticker == sweep_tk:
                         t.post_trade_weight = target[sweep_tk] * sp / investable
-                cur_w = h.shares(sweep_tk) * sp / total if total else 0.0
+                pre_w = start * sp / investable if investable else 0.0
                 tgt_w = w.get(sweep_tk, 0.0)
                 post_w = target[sweep_tk] * sp / investable
                 _, post_s = fmt_w(tgt_w, post_w)
                 trades.append(Trade(
                     ticker=sweep_tk, side="BUY", shares=n, price=sp, amount=round(n * sp, 2),
-                    from_weight=cur_w, to_weight=tgt_w, post_trade_weight=post_w,
+                    from_weight=pre_w, to_weight=post_w, post_trade_weight=post_w,
                     current_shares=start, target_shares=target[sweep_tk], kind="sweep", drivers=["sweep"],
                     reason=(f"Cash sweep: ${before:,.2f} left over after whole-share rounding; buy {int(n)} "
                             f"{sweep_tk} so idle cash earns T-bill yield ({sweep_tk} ends at {post_s} vs "

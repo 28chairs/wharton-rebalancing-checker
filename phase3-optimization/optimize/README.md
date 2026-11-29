@@ -10,23 +10,57 @@ Run the tests: `cd /workspace/wharton/checker && python3 -m pytest optimize/test
 | File | Purpose |
 |---|---|
 | `config.py` | Every constant, each with its source (PRD / optimized-triggers.md / brainstorm / backtest). `get_cfg()` = these defaults, then **`../config/thresholds.toml`** (Phase 2's single config file, read-only, wins when present), then any explicit `cfg={...}` overrides. A broken toml raises an error; it never falls back silently. |
-| `adapters.py` | `states_from_engine(EngineState or its dict, as_of)` takes Phase 2 state and returns `TriggerStates`. `to_phase4_targets(result, transfer_plan)` returns the dict that `recommend/contract.py` `TargetWeights.from_dict` accepts. Duck-typed, so nothing is imported from the other phases. |
+| `adapters.py` | `states_from_engine(EngineState or its dict, as_of)` takes Phase 2 state and returns `TriggerStates`. `to_phase4_targets(result, transfer_plan)` returns the dict that `recommend/contract.py` `TargetWeights.from_dict` accepts, and `phase4_run_fields(result)` returns `{"run_date": …, "asof_date": …}` (the same field names as `RunInput`). Duck-typed, so nothing is imported from the other phases. |
+| `dates.py` | The date convention: `resolve_trade_date`, `implied_trade_date`, `to_date`. |
 | `schema.py` | Input `TriggerStates` (+ `T3Name`, `MVInputs`), output `TargetResult`. `TriggerStates.from_dict` accepts JSON. |
-| `targets.py` | `build_targets`: T6 glide → T1 SGOV level → T4/T3 cuts → T2 shift (default; the `backtest` switch runs T1 last). Also `glide_step`, `glide_weights`, `glide_total_steps`. |
+| `targets.py` | `build_targets`: T6 glide → T1 SGOV level → T4/T3 cuts → T2 shift (default; the `backtest` switch runs T1 last). Also `glide_step(run_date)`, `glide_step_for_asof(asof_date)`, `glide_weights`, `glide_total_steps`. |
 | `mean_variance.py` | T2 two-asset SPMO/QUAL mean-variance tilt. It is logged only and capped at 10 points. |
 | `transfer.py` | T5: `reserve_required`, `path_value`, `project_reserve` (January watch, 2029–2032), `plan_transfer` (January 2033 only). |
 | `checks.py` | `check_weights`: weights sum to 100%, no negatives, no leverage, each sleeve name ≤ 3%. |
-| `tests/` | 88 tests plus 1 expected failure (see Open items). `test_optimize.py` covers the math. `test_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
+| `tests/` | 113 tests; `test_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
 
 ## Interface and ownership (coordinator decision, 2026-11-29)
+- **Phase 3 is the single source of Section B target weights.** Every target weight that Phase 4 turns into trades, and that Phase 5/6 report, comes from `build_targets` (plus `plan_transfer` for the T5 dollars). No other phase computes or adjusts target weights. Phase 2's `trigger_engine/resolver.py` only orders and labels fired triggers, and Phase 4's `targets_from_engine_resolution` fallback should not be used for real runs.
 - **Phase 2 (trigger engine) emits only trigger states**: fired / not fired / held, tiers, hold windows, T3 review status, and the raw input values. It does **not** build weights.
 - **Phase 3 (this module) owns weight construction and conflict resolution** under PRD §5. That covers the glide base, the SGOV max rule, the order of T1 vs T4/T2/T3, the T3/T4 overlap ("larger cut once"), the T5 transfer, and the weight checks. Any resolver logic in `trigger_engine/` should only order or label triggers and should not compute target weights.
 - **Phase 4 receives the weights from here** through `to_phase4_targets`.
 
+## Date convention (coordinator decision, 2026-11-29)
+| Field | Meaning | Example | Same as |
+|---|---|---|---|
+| `asof_date` | **Data date**: the month-end or quarter-end close the triggers were computed on | 2030-12-31 | Phase 2 `EngineResult.as_of` / `EngineState.last_as_of`; the date part of Phase 4 `data_timestamp` |
+| `run_date` | **Trade date**: the next trading day, when trades are recommended | 2031-01-02 | Phase 4 `RunInput.run_date` |
+
+- **Glide steps are keyed off `asof_date`** as the step for the quarter containing `asof_date + 1 day`, i.e. the quarter the trade happens in. A quarter-end data date therefore gives the **next** quarter's step: asof 2030-12-31 → 2/10 (traded 2031-01-02), and asof 2032-12-31 → 10/10 = 10/50/5/35 (traded January 2033). Every trade date gets exactly the mix it had before this change.
+- **When both dates are given**, `run_date` must be after `asof_date` and in the same quarter as `asof_date + 1 day`. Otherwise you get a `ValueError` (stale data or a wrong date). When only `asof_date` is given, the trade date is taken as `asof_date + 1 day`; only its quarter and month are used, so weekends don't matter.
+- **Holds** (T1 stage, the T2 6-month hold, T4 trim) are Phase 2 state, counted by Nova off the data month (`as_of`). Phase 3 applies them as given.
+- **The T5 gate uses the trade date.** The transfer is allowed only when the trade date (`run_date`, or `asof_date + 1 day`) is in January 2033. The matching data date is normally 2032-12-31, so A₂₀₃₃ = Section A at the start of 2033. Phase 4's contract checks the same `run_date`. `project_reserve(A, year)` takes `year` = the January trade year and A at the prior Dec-31 data date.
+- **Deprecated:** `TriggerStates(as_of=…)` still works with its **old meaning, the trade date**. It sets `run_date` and emits a `DeprecationWarning`. `TargetResult.as_of` reads `run_date`. Don't pass Phase 2's `as_of` (a data date) through this alias; use `asof_date` or `states_from_engine`.
+
+| asof_date | run_date | step |
+|---|---|---|
+| 2030-06-30 | 2030-07-01 | 0 |
+| 2030-08-31 | 2030-09-03 | 0 |
+| 2030-09-30 | 2030-10-01 | 1 |
+| 2030-10-31 | 2030-11-03 | 1 |
+| 2030-12-31 | 2031-01-02 | 2 |
+| 2031-01-31 | 2031-02-03 | 2 |
+| 2031-03-31 | 2031-04-01 | 3 |
+| 2031-06-30 | 2031-07-01 | 4 |
+| 2031-09-30 | 2031-10-01 | 5 |
+| 2031-12-31 | 2032-01-02 | 6 |
+| 2032-03-31 | 2032-04-01 | 7 |
+| 2032-06-30 | 2032-07-01 | 8 |
+| 2032-09-30 | 2032-10-01 | 9 |
+| 2032-12-31 | 2033-01-03 | 10 |
+
+(Steps are out of 10 under the default `ten_step`.)
+
 ## Input (what Phase 2 is expected to emit)
 ```python
 TriggerStates(
-  as_of=date,                 # run date; T5 and T6 are calendar rules derived from it
+  asof_date=date,             # data date (month-/quarter-end close)      } give one or both;
+  run_date=date,              # trade date (next trading day)             } see Date convention
   t1_tier=0|1|2,              # effective T1 state: 0 = none/redeployed, 1 = DD>=10%, 2 = DD>=15%
                               #   (Phase 2 holds the highest tier until the 10-month-MA redeploy)
   t2_active=bool,             # True during the fixed 6-month hold
@@ -41,11 +75,12 @@ Phase 2 owns all detection and state tracking. If data is stale, Phase 2 must ca
 forward (PRD §6). This module applies the states it receives and never infers them.
 
 ## Output
-Phase 2 can also emit its `EngineState` directly. `states_from_engine` maps the T1 stage
+Phase 2 can also pass its `EngineResult` or `EngineState` directly. `states_from_engine` maps Phase 2's `as_of` / `last_as_of` to `asof_date` (an explicit `asof_date` must agree with it), takes an optional `run_date`, and maps the T1 stage
 (normal/defensive/escalated → 0/1/2), T2/T4 `active`, and the T3 cuts: `confirmed` is applied,
 `pending` is reported but not cut, and `rejected` is ignored.
 
 `build_targets(states, cfg=None) -> TargetResult` (`.to_dict()` gives JSON):
+- `asof_date`, `run_date`: the data date and the trade date used. `to_phase4_targets` also copies them to `notes["dates"]`.
 - `weights`: name-level weights (SPMO, QUAL, SGOV + the 11 sleeve names) that sum to 1
 - `sleeves`: SPMO / QUAL / GROWTH / SGOV totals
 - `steps`: an ordered audit trail, one entry per trigger (`trigger`, `description`, `weights_after`). Phase 4 can use these for its reason lines.
@@ -53,11 +88,11 @@ Phase 2 can also emit its `EngineState` directly. `states_from_engine` maps the 
 - `checks`: `{"ok": bool, "violations": [...]}`. A breach is reported and never silently fixed.
 - `notes`: e.g. a T3 name waiting for human confirmation, or the glide SGOV level beating the T1 level
 
-`plan_transfer(as_of, a_value, b_holdings_$, b_targets)` returns the transfer amount
+`plan_transfer(run_date, a_value, b_holdings_$, b_targets, asof_date=None)` (run_date may be None if asof_date is given) returns the transfer amount
 `T = min(max(0, R − A), B)` and the sales by holding. SGOV is sold first, then the most overweight
 holdings against `b_targets` at the post-transfer value, then the rest pro-rata. It also returns
-A/B before and after, `fully_funded`, and `uncovered`. It raises an error outside January 2033
-(PRD §8: no withdrawals before 2033).
+A/B before and after, `fully_funded`, and `uncovered`. It raises an error unless the trade date is in January 2033
+(PRD §8: no withdrawals before 2033). The result carries `run_date` and `asof_date`.
 
 ## Rules implemented (and their sources)
 - **Base** 35/40/20/5 with the name weights from PRD §2.
@@ -106,7 +141,6 @@ A/B before and after, `fully_funded`, and `uncovered`. It raises an error outsid
 7. **The 3% cap applies to sleeve names only.** ETFs are exempt, per PRD §8.
 
 ## Open items
-- **Jimmy's fixture `recommend/tests/fixtures/quarterly_t6_t2.json`** still uses the old 9-step glide (2/9 at 2031-01-02). `test_phase4_fixture_matches_new_default_glide` is marked as an expected failure until he updates it. The new values for 2031-01-02 with T2 active are `EXPECTED_2031_01_02_T2` in `tests/test_integration.py`, and `glide_step` is `{"quarter": 2, "of": 10}`.
-- The PRD §7 sample ("quarter 2 of 9") is being corrected by the coordinator. Under the new default it reads "quarter 2 of 10".
+- **Phase 2 step label mismatch:** `trigger_engine/rules.py` `glide_progress(as_of)` uses the quarter of Phase 2's `as_of`, which is the data date. For a quarter-end data date it reports one step less than Phase 3: asof 2030-12-31 gives "1 of 10" there and 2/10 here. Phase 3 does not use Phase 2's step (weights come from here), but Phase 2's T6 reason text and logged values will disagree with the trade unless Nova keys `glide_progress` off `as_of + 1 day`.
+- **Phase 4 `run_date`:** `recommend/adapters.py` `triggers_from_engine` sets `run_date` from Phase 2's `as_of`, which is the data date. `build_run_input` should be given the real trade date via `run_date=` (e.g. `phase4_run_fields(result)["run_date"]`). Otherwise the January 2033 transfer gate there sees 2032-12-31 and refuses.
 - For Phase 5: decide whether to run with `{"equity_adjustment_mode": "backtest", "t6_convention": "backtest"}` to match the research engine.
-- The real end-to-end run is still blocked on Phase 2's rule functions, which turn Phase 1 data into `EngineState`. The adapters are tested against Nova's current `trigger_engine/state.py`.
