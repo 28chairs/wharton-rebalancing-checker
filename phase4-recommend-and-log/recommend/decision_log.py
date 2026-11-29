@@ -12,6 +12,11 @@ Rules enforced in code:
 - Approving a run whose trades include Trigger 3 needs ``t3_confirmed=True``
   (PRD: a person confirms the failure isn't a one-time item).
 - A run can't be approved/rejected after it's executed, or executed twice.
+
+Modes: every recommendation carries ``mode`` ("live" by default, or "replay" for the historical
+simulation in ``history.py``). A log holds one mode only. Replay logs take only the automatic
+``replay-auto`` approval by ``replay (simulation)`` and can never be marked executed; live logs
+reject that status and that approver (it's a system actor), so the human gate is unchanged.
 """
 
 from __future__ import annotations
@@ -33,7 +38,13 @@ from .trades import TradePlan
 SCHEMA_VERSION = 1
 GENESIS = "0" * 64
 SYSTEM_ACTORS = {"", "checker", "system", "auto", "automatic", "bot", "script", "cron",
-                 "scheduler", "ai", "agent", "grok", "grok bot", "none", "n/a", "unknown"}
+                 "scheduler", "ai", "agent", "grok", "grok bot", "none", "n/a", "unknown",
+                 "replay", "replay (simulation)", "simulation", "replay-auto", "backtest"}
+
+MODE_LIVE, MODE_REPLAY = "live", "replay"
+MODES = (MODE_LIVE, MODE_REPLAY)
+REPLAY_STATUS = "replay-auto"
+REPLAY_APPROVER = "replay (simulation)"
 
 EV_RECOMMENDATION = "recommendation"
 EV_APPROVAL = "approval"
@@ -46,6 +57,10 @@ class LogIntegrityError(RuntimeError):
 
 class ApprovalError(RuntimeError):
     """An approval/execution request breaks the human sign-off rules."""
+
+
+class LogModeError(ValueError):
+    """Live and replay entries must never share a log."""
 
 
 def _now() -> str:
@@ -80,7 +95,7 @@ def make_run_id(run: RunInput, plan: TradePlan) -> str:
 @dataclass
 class RunStatus:
     run_id: str
-    approval_status: str        # pending | approved | rejected
+    approval_status: str        # pending | approved | rejected | replay-auto (replay logs only)
     approver: str | None
     approved_at: str | None
     approval_note: str
@@ -91,28 +106,65 @@ class RunStatus:
 
 
 class DecisionLog:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, mode: str | None = None):
+        """``mode`` is what a NEW (empty) log will hold; for an existing log it must match the
+        mode already recorded (default: whatever the log holds, "live" if empty)."""
         self.path = Path(path)
+        if mode is not None and mode not in MODES:
+            raise LogModeError(f"mode must be one of {MODES}, got {mode!r}")
+        self._mode_arg = mode
+        self._cache: tuple | None = None   # (n_bytes, sha256 of those bytes, entries, verified upto)
+        if mode is not None:
+            have = self._recorded_mode()
+            if have is not None and have != mode:
+                raise LogModeError(f"{self.path} is a {have} log; can't open it as {mode}")
+
+    def _recorded_mode(self) -> str | None:
+        for e in self.entries():
+            if e.get("event") == EV_RECOMMENDATION:
+                return e.get("mode", MODE_LIVE)
+        return None
+
+    @property
+    def mode(self) -> str:
+        return self._recorded_mode() or self._mode_arg or MODE_LIVE
 
     # -- low level ----------------------------------------------------------
     def entries(self) -> list[dict]:
+        """Parsed entries. Cached; only bytes appended since the last read are parsed, and the
+        cache is used only if the already-read prefix is byte-identical (SHA-256 checked)."""
         if not self.path.exists():
+            self._cache = None
             return []
-        out = []
-        with open(self.path, encoding="utf-8") as f:
-            for i, line in enumerate(f, 1):
-                if line.strip():
-                    try:
-                        out.append(json.loads(line))
-                    except json.JSONDecodeError as e:
-                        raise LogIntegrityError(f"line {i} is not valid JSON: {e}") from e
-        return out
+        data = self.path.read_bytes()
+        out: list[dict] = []
+        start = 0
+        c = self._cache
+        if c and len(data) >= c[0] and hashlib.sha256(data[:c[0]]).hexdigest() == c[1]:
+            out, start = list(c[2]), c[0]
+        line_no = data[:start].count(b"\n")
+        for raw in data[start:].split(b"\n"):
+            line_no += 1
+            if raw.strip():
+                try:
+                    out.append(json.loads(raw.decode("utf-8")))
+                except (json.JSONDecodeError, UnicodeDecodeError) as e:
+                    raise LogIntegrityError(f"line {line_no} is not valid JSON: {e}") from e
+        # only cache up to the last complete line
+        end = data.rfind(b"\n") + 1
+        if end == len(data):
+            verified = c[3] if (c and start) else 0
+            self._cache = (len(data), hashlib.sha256(data).hexdigest(), out, verified)
+        return list(out)
 
     def verify(self) -> int:
         """Check the hash chain. Returns the number of entries."""
-        prev = GENESIS
         entries = self.entries()
-        for i, e in enumerate(entries):
+        c = self._cache
+        done = min(c[3], len(entries)) if c and c[2] is not None and len(c[2]) == len(entries) else 0
+        prev = entries[done - 1]["entry_hash"] if done else GENESIS
+        for i in range(done, len(entries)):
+            e = entries[i]
             if e.get("seq") != i:
                 raise LogIntegrityError(f"entry {i}: seq {e.get('seq')} out of order (line removed or reordered?)")
             if e.get("prev_hash") != prev:
@@ -120,6 +172,8 @@ class DecisionLog:
             if _hash(e) != e.get("entry_hash"):
                 raise LogIntegrityError(f"entry {i}: content changed after it was written")
             prev = e["entry_hash"]
+        if c and len(c[2]) == len(entries):
+            self._cache = (c[0], c[1], c[2], len(entries))
         return len(entries)
 
     def _append(self, event: dict) -> dict:
@@ -166,12 +220,22 @@ class DecisionLog:
 
     # -- writes -------------------------------------------------------------
     def record_run(self, run: RunInput, plan: TradePlan, *, report_path: str | None = None,
-                   allow_duplicate: bool = False) -> str:
+                   allow_duplicate: bool = False, mode: str | None = None, extra: dict | None = None) -> str:
+        """``mode`` defaults to the log's mode; a live log refuses replay rows and vice versa.
+        ``extra`` (replay only) is stored under ``replay`` (data sources, proxies, gaps)."""
+        mode = mode or self.mode
+        if mode not in MODES:
+            raise LogModeError(f"mode must be one of {MODES}, got {mode!r}")
+        if mode != self.mode:
+            raise LogModeError(f"{self.path} is a {self.mode} log; refusing a {mode} row")
+        if extra is not None and mode != MODE_REPLAY:
+            raise LogModeError("replay metadata is only allowed in a replay log")
         run_id = make_run_id(run, plan)
         if not allow_duplicate and run_id in self.run_ids():
             raise ValueError(f"run {run_id} is already logged (same date, data and targets)")
-        self._append({
+        ev = {
             "event": EV_RECOMMENDATION,
+            "mode": mode,
             "run_id": run_id,
             "run_date": run.run_date.isoformat(),
             "asof_date": run.asof_date.isoformat() if run.asof_date else None,
@@ -201,15 +265,24 @@ class DecisionLog:
             # Snapshot at write time; the live status is derived from later events.
             "approval": {"status": "pending", "approver": None, "approved_at": None},
             "executed": False,
-        })
+        }
+        if extra is not None:
+            ev["replay"] = extra
+        self._append(ev)
         return run_id
 
     def approve(self, run_id: str, approver: str, *, decision: str = "approved", note: str = "",
                 t3_confirmed: bool = False, approved_at: str | None = None) -> dict:
+        if decision == REPLAY_STATUS:
+            raise ApprovalError(f"'{REPLAY_STATUS}' is only written by the historical replay "
+                                "(replay_approve) and is never accepted here")
         if decision not in ("approved", "rejected"):
             raise ApprovalError("decision must be 'approved' or 'rejected'")
         name = _check_human(approver, "approver")
         rec = self.recommendation(run_id)
+        if rec.get("mode", MODE_LIVE) != MODE_LIVE or self.mode != MODE_LIVE:
+            raise ApprovalError(f"run {run_id} is a replay (simulation) row; human approvals apply "
+                                "to live runs only")
         st = self.status(run_id)
         if st.executed:
             raise ApprovalError(f"run {run_id} is already executed; approvals are final")
@@ -220,10 +293,25 @@ class DecisionLog:
                              "approver": name, "approved_at": approved_at or _now(),
                              "note": note, "t3_confirmed": bool(t3_confirmed)})
 
+    def replay_approve(self, run_id: str) -> dict:
+        """Simulation-only approval for a replay row: status 'replay-auto', approver
+        'replay (simulation)'. Refused in a live log or for a live row."""
+        rec = self.recommendation(run_id)
+        if self.mode != MODE_REPLAY or rec.get("mode") != MODE_REPLAY:
+            raise ApprovalError(f"'{REPLAY_STATUS}' approvals are only allowed in a replay log")
+        if self.status(run_id).approval_status != "pending":
+            raise ApprovalError(f"run {run_id} already has a decision")
+        return self._append({"event": EV_APPROVAL, "run_id": run_id, "decision": REPLAY_STATUS,
+                             "approver": REPLAY_APPROVER, "approved_at": rec["run_date"],
+                             "note": "historical replay: trades assumed filled at the month-end close "
+                                     "(simulation only; never executed)", "t3_confirmed": False})
+
     def mark_executed(self, run_id: str, executed_by: str, *, note: str = "",
                       executed_at: str | None = None) -> dict:
         name = _check_human(executed_by, "executed_by")
         rec = self.recommendation(run_id)
+        if rec.get("mode", MODE_LIVE) != MODE_LIVE or self.mode != MODE_LIVE:
+            raise ApprovalError(f"run {run_id} is a replay (simulation) row; replay rows are never executed")
         st = self.status(run_id)
         if st.approval_status != "approved" or not st.approver:
             raise ApprovalError(f"run {run_id} has no human approval (status: {st.approval_status}); "
@@ -372,11 +460,29 @@ def _phase6_run_fields(r: dict) -> dict:
     }
 
 
-def phase6_rows(log: "DecisionLog") -> list[dict]:
+REPLAY_EXTRA_COLUMNS = ["mode", "data_notes"]
+
+
+def _data_notes(r: dict) -> str:
+    """Replay rows: which inputs came from proxies and which triggers were skipped for missing data."""
+    x = r.get("replay") or {}
+    parts = []
+    if x.get("price_proxies"):
+        parts.append("prices by proxy: " + ", ".join(f"{k}={v}" for k, v in sorted(x["price_proxies"].items())))
+    if x.get("t2_proxy"):
+        parts.append(f"T2 returns by proxy: {x['t2_proxy']}")
+    if x.get("skipped"):
+        parts.append("skipped: " + "; ".join(f"{k} ({v})" for k, v in sorted(x["skipped"].items())))
+    return " | ".join(parts)
+
+
+def phase6_rows(log: "DecisionLog", columns: list[str] | None = None) -> list[dict]:
+    columns = columns or PHASE6_COLUMNS
     rows = []
     for r in log._recs():
         s = log.status(r["run_id"])
         base = {"run_date": r["run_date"], "data_timestamp": r["data_timestamp"],
+                "mode": r.get("mode", MODE_LIVE), "data_notes": _data_notes(r),
                 "approval_status": s.approval_status, "approved_by": s.approver or "",
                 "approved_at": s.approved_at or "", "executed": s.executed, **_phase6_run_fields(r)}
         trades = r["trades"] or [None]
@@ -390,20 +496,26 @@ def phase6_rows(log: "DecisionLog") -> list[dict]:
                 row.update(reason=t["reason"], trade_ticker=t["ticker"], trade_side=t["side"],
                            from_weight=round(t["from_weight"], 6), to_weight=round(t["to_weight"], 6),
                            amount_usd=t["amount"], shares=t["shares"], trade_kind=t.get("kind", "rebalance"))
-            rows.append({c: row.get(c, "") for c in PHASE6_COLUMNS})
+            rows.append({c: row.get(c, "") for c in columns})
     return rows
 
 
-def export_phase6(log: "DecisionLog", out_dir: str | Path) -> Path:
-    """Write DIR/decision_log.csv for ``generate_report.py --phase4 DIR``. Rebuilt from the
-    append-only JSONL each time (approval columns reflect the latest approval events)."""
+def export_phase6(log: "DecisionLog", out_dir: str | Path, filename: str = "decision_log.csv") -> Path:
+    """Write DIR/<filename> (default decision_log.csv) for ``generate_report.py --phase4 DIR``.
+    Rebuilt from the append-only JSONL each time (approval columns reflect the latest approval
+    events). A replay log gets the extra ``mode`` and ``data_notes`` columns at the end; a live
+    log's columns are unchanged."""
     log.verify()
-    out = Path(out_dir) / "decision_log.csv"
+    if log.mode == MODE_REPLAY and filename == "decision_log.csv":
+        raise LogModeError("refusing to write replay rows to decision_log.csv (the live/sample file); "
+                           "use export-replay / a replay filename")
+    cols = PHASE6_COLUMNS + (REPLAY_EXTRA_COLUMNS if log.mode == MODE_REPLAY else [])
+    out = Path(out_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".csv.tmp")
     with open(tmp, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=PHASE6_COLUMNS)
+        w = csv.DictWriter(f, fieldnames=cols)
         w.writeheader()
-        w.writerows(phase6_rows(log))
+        w.writerows(phase6_rows(log, cols))
     os.replace(tmp, out)
     return out

@@ -15,7 +15,7 @@ CHECKER_DIR=impl_snapshots/<snap> python3 run_validation.py --checker shipped
 python3 run_validation.py --impl examples/research_as_phase4.py   # contract self-test
 python3 sensitivity/probes.py                  # spec-interpretation probes
 python3 sensitivity/t4_threshold.py            # T4 0.22 vs ln(1.25)
-python3 publish_phase5_out.py                  # refresh /workspace/wharton/phase5_out (Phase 6 input)
+python3 publish_phase5_out.py                  # refresh /workspace/wharton/phase5_out (Phase 6 input); also runs phase5_generators.py (sweeps + T3)
 ```
 Exit code 0 means every primary target passes. Outputs go to `results/<adapter>/`: `comparison.csv` (every target:
 value, tolerance, reproduced, research-CSV value, doc line), `summary.md`, `run.json`, `trade_log_optimized.csv`,

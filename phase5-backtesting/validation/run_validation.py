@@ -83,7 +83,7 @@ def main():
     summ = df.groupby(["group", "acceptance", "status"]).size().unstack(fill_value=0)
     ok = (prim.status == "FAIL").sum() == 0 and (prim.status == "NOT_RUN").sum() == 0
     run = dict(adapter=ad.name, when=datetime.datetime.now().isoformat(timespec="seconds"), groups=groups, timing_s=timing,
-               inputs=inp.source, code_hash=getattr(ad, "code_hash", None), primary_pass=int((prim.status == "PASS").sum()), primary_total=len(prim),
+               inputs=inp.source, code_hash=getattr(ad, "code_hash", None), checker_dir=getattr(ad, "dir", None), primary_pass=int((prim.status == "PASS").sum()), primary_total=len(prim),
                all_pass=int((df.status == "PASS").sum()), all_total=int((df.status != "N/A").sum()), drift=drifted, notes=notes, verdict="PASS" if ok else "FAIL")
     json.dump(run, open(os.path.join(out_dir, "run.json"), "w"), indent=1)
     write_summary(out_dir, df, run, summ)
