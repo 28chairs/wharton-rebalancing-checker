@@ -11,7 +11,9 @@ The report **leads with January 1996–September 2026**. Full-history (1965-07..
 (2015-11..2026-09) charts are written under `charts/appendix_*` as secondary views (**Research engine, reference window, not checker-validated**; the 1996–now lead is the checker-validated part); regenerate either
 as the lead with `--start/--end`.
 
-Current state: generated from the research backtest only. Headline metrics are computed by running the
-research engine on 1996-01..2026-09 (never typed in). The decision log is **derived from the research
-engine's trigger state changes** (optimized set, 1996–2026), not the Phase 4 checker log; approval fields are placeholders.
-The Trigger 5 Monte Carlo is left unchanged (cautious-case 88.7% vs the 95% target).
+Current state: **final strict run done Nov 29, 2026** (`--strict`, output in `/workspace/wharton/report-final/`). Inputs: Phase 1 signals
+(`checker/store/`), the Phase 4 **historical replay (simulation)** (`checker/recommend/phase4-replay/`), and final Phase 5
+(`phase5_out/`). Result: exit 0, 36/36 validation checks pass, 0 mismatches against the research-derived log. The appendix
+charts (1965–2026, 2015–2026) are research-only by design (Research engine, reference window, not checker-validated); the
+1996–now lead is the checker-validated part. The Trigger 5 Monte Carlo is unchanged (cautious-case 88.7% vs the 95% target).
+To rerun, follow `RUNBOOK.md` §3.
