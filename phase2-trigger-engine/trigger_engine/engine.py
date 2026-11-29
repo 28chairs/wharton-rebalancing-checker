@@ -68,7 +68,7 @@ def evaluate(inputs: CheckerInputs, state: Optional[EngineState] = None,
                      quarterly=inputs.fundamentals_quarterly)
     o4 = evaluate_t4(inputs.tech, state.t4, cfg, as_of)
     o5 = evaluate_t5(inputs.holdings, cfg, as_of)
-    o6 = evaluate_t6(cfg, as_of)
+    o6 = evaluate_t6(cfg, as_of, run_date)
     signals = {"T1": o1.result, "T2": o2.result, "T3": o3.result,
                "T4": o4.result, "T5": o5.result, "T6": o6.result}
     warnings += [r.reason for r in signals.values() if r.status == SKIPPED]

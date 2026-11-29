@@ -4,9 +4,7 @@
   "engine": {
     "fired": [],
     "changed": [],
-    "warnings": [
-      "T3 skipped: skipped as stale: ADBE: 335 days since period end (filing date not supplied) 2025-11-30 (limit 120); ADSK: 273 days since period end (filing date not supplied) 2026-01-31 (limit 120); ANET: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); AVGO: 365 days since period end (filing date not supplied) 2025-10-31 (limit 120); DUOL: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); FIG: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); MSFT: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); NWSA: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); SCHL: 153 days since period end (filing date not supplied) 2026-05-31 (limit 120); SHOP: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); TSM: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); quarterly YoY early warning (does not fire): DUOL."
-    ],
+    "warnings": [],
     "signals": {
       "T1": {
         "status": "not_fired",
@@ -17,8 +15,8 @@
         "reason": "T2 not fired: monthly SPMO minus S&P 500 differences -0.41%, 3.55%, -9.19%; SPMO trailed in 2 of the last 3 months."
       },
       "T3": {
-        "status": "skipped",
-        "reason": "T3 skipped: skipped as stale: ADBE: 335 days since period end (filing date not supplied) 2025-11-30 (limit 120); ADSK: 273 days since period end (filing date not supplied) 2026-01-31 (limit 120); ANET: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); AVGO: 365 days since period end (filing date not supplied) 2025-10-31 (limit 120); DUOL: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); FIG: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); MSFT: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); NWSA: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); SCHL: 153 days since period end (filing date not supplied) 2026-05-31 (limit 120); SHOP: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); TSM: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); quarterly YoY early warning (does not fire): DUOL."
+        "status": "pending_review",
+        "reason": "T3 pending review: newly flagged on annual figures: NWSA failed 2 of 3 (eps, roe); SHOP failed 2 of 3 (eps, roe); pending review, proposed halve; a person confirms no one-time item caused the failure: NWSA, SHOP; not evaluable: ANET debt_ebitda: debt or EBITDA line missing (or EBITDA <= 0); FIG eps: prior EPS is zero or negative, so the percent change is undefined; FIG debt_ebitda: debt or EBITDA line missing (or EBITDA <= 0); SCHL eps: prior EPS is zero or negative, so the percent change is undefined."
       },
       "T4": {
         "status": "not_fired",
@@ -30,7 +28,7 @@
       },
       "T6": {
         "status": "not_scheduled",
-        "reason": "T6 not started: glide path begins 2030-10-01."
+        "reason": "T6 not started: glide path begins with trades in the quarter of 2030-10-01; trade date 2026-11-02."
       }
     }
   },
@@ -38,7 +36,20 @@
     "t1_tier": 0,
     "t2_active": false,
     "t4_active": false,
-    "t3": {}
+    "t3": {
+      "NWSA": {
+        "fails": 2,
+        "confirmed": false,
+        "cut_fraction": null,
+        "rereview": false
+      },
+      "SHOP": {
+        "fails": 2,
+        "confirmed": false,
+        "cut_fraction": null,
+        "rereview": false
+      }
+    }
   },
   "mv_window": [
     "2023-11",
@@ -97,7 +108,19 @@
       "ok": true,
       "violations": []
     },
-    "notes": []
+    "notes": [
+      "T3 NWSA: 2 of 3 fail but NOT human-confirmed; no cut (PRD \u00a74 T3 gate)",
+      "T3 SHOP: 2 of 3 fail but NOT human-confirmed; no cut (PRD \u00a74 T3 gate)"
+    ],
+    "glide": {
+      "mode": "research_monthly",
+      "quarter": 0,
+      "of": 10,
+      "m": -16,
+      "evaluated_month": "2026-09",
+      "fraction": 0.0,
+      "source": "dates"
+    }
   },
   "checks": {
     "ok": true,
@@ -145,11 +168,14 @@
         "ok": true,
         "violations": []
       },
-      "notes": [],
+      "notes": [
+        "T3 NWSA: 2 of 3 fail but NOT human-confirmed; no cut (PRD \u00a74 T3 gate)",
+        "T3 SHOP: 2 of 3 fail but NOT human-confirmed; no cut (PRD \u00a74 T3 gate)"
+      ],
       "dates": {
         "asof_date": "2026-10-31",
         "run_date": "2026-11-02",
-        "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"
+        "glide_keyed_on": "label: quarter of run_date (= next trading day after asof_date); research_monthly fraction: latest quarter-end month <= asof_date"
       }
     }
   },

@@ -16,7 +16,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Mapping, Optional
 
 from .config import Config, _quarter_index
-from .trading_calendar import trading_days_after
+from .trading_calendar import next_trading_day, trading_days_after
 from .inputs import (FundamentalsInput, HoldingsInputs, MarketInputs, MomentumInputs,
                      TechValuationInputs)
 from .state import (T1_DEFENSIVE, T1_ESCALATED, T1_NORMAL, T1State, T2State, T3Cut,
@@ -412,7 +412,7 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
         st = stale_fundamentals(f, as_of, cfg)
         if st:
             stale_log.append(f"{name}: {st}")
-            not_evaluable_log += [f"{name} {t}: stale annual row ({st})" for t in ("eps", "roe", "debt_ebitda")]
+            not_evaluable_log.append(f"{name} all tests: stale annual row ({st})")
             per_name[name] = {"outcome": "not_evaluable_stale", "why": st, "evaluable": 0,
                               "tests": {"eps": None, "roe": None, "debt_ebitda": None}}
             continue
@@ -666,19 +666,23 @@ def evaluate_t5(holdings: Optional[HoldingsInputs], cfg: Config, as_of: dt.date)
 
 
 # ---- T6: glide path ---------------------------------------------------------
-def glide_progress(as_of: dt.date, cfg: Config):
-    """Return (started, step, steps) for the calendar quarter containing as_of.
+def glide_progress(as_of: dt.date, cfg: Config, run_date: Optional[dt.date] = None):
+    """Return (started, step, steps) for the quarter containing the TRADE date.
 
-    Step conventions (config t6.step_convention; same names and meaning as
-    optimize/targets.py glide_step, so Phase 2 and Phase 3 report the same step):
-      "ten_step" (default): 2030Q4 -> 1/10, ..., 2033Q1 (January 2033) -> 10/10
+    The trade date is run_date (default: next NYSE trading day after the data date
+    as_of), the same rule as optimize.targets.glide_step_for_asof. So a quarter-end
+    data date gives the next quarter's step (see README: asof Sep-30 of the start
+    year -> 1, Dec-31 -> 2, ..., the Dec-31 before the end -> 10).
+    Step conventions (config t6.step_convention; same names as optimize/config.py):
+      "ten_step" (default): trade quarter 2030Q4 -> 1/10, ..., 2033Q1 -> 10/10
       "nine_step_ends_q4_2032": 2030Q4 -> 1/9, ..., 2032Q4 -> 9/9
       "backtest": 2030Q4 -> 0/9, 2031Q1 -> 1/9, ..., 2033Q1 -> 9/9
     The glide weights themselves are built by Phase 3, not here.
     """
+    trade = run_date or next_trading_day(as_of)
     conv = cfg.t6.step_convention
     total = cfg.t6.total_steps
-    elapsed = _quarter_index(as_of) - _quarter_index(cfg.t6.start)
+    elapsed = _quarter_index(trade) - _quarter_index(cfg.t6.start)
     if elapsed < 0:
         return False, 0, total
     if conv != "backtest":
@@ -686,17 +690,20 @@ def glide_progress(as_of: dt.date, cfg: Config):
     return True, min(total, elapsed), total
 
 
-def evaluate_t6(cfg: Config, as_of: dt.date) -> RuleOutcome:
-    started, step, steps = glide_progress(as_of, cfg)
+def evaluate_t6(cfg: Config, as_of: dt.date, run_date: Optional[dt.date] = None) -> RuleOutcome:
+    trade = run_date or next_trading_day(as_of)
+    started, step, steps = glide_progress(as_of, cfg, trade)
     values = {"step": step, "steps": steps, "step_label": f"{step} of {steps}", "fraction": round(step / steps, 6),
-              "convention": cfg.t6.step_convention, "start": cfg.t6.start.isoformat(),
+              "convention": cfg.t6.step_convention, "trade_date": trade.isoformat(),
+              "start": cfg.t6.start.isoformat(),
               "end": cfg.t6.end.isoformat()}
     if not started:
         return RuleOutcome(TriggerResult("T6", NOT_SCHEDULED, False, False,
-                                         f"T6 not started: glide path begins {cfg.t6.start.isoformat()}.",
+                                         f"T6 not started: glide path begins with trades in the quarter of {cfg.t6.start.isoformat()}; "
+                                         f"trade date {trade.isoformat()}.",
                                          values), None)
     new_step = is_quarter_end(as_of, cfg)
     values["quarter_end_run"] = new_step
-    reason = (f"T6: glide step {step} of {steps} of the glide path "
+    reason = (f"T6: glide step {step} of {steps} for trades on {trade.isoformat()} "
               f"({cfg.t6.start.isoformat()} to {cfg.t6.end.isoformat()}); glide weights are built by Phase 3.")
     return RuleOutcome(TriggerResult("T6", FIRED if new_step else ACTIVE, True, new_step, reason, values), None)

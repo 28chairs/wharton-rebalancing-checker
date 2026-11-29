@@ -74,7 +74,18 @@ General rule (decided 2026-11-29): where the PRD is silent, Phase 2 matches the 
   - Phase 2 records the action (`halve`/`exit`) only. Phase 3 sizes the cut.
 - **T4**: fires when z > 2 and the 12-month log change `t4_relpb_d12` > ln(1.25) = 0.2231 (strict, from config). It restores when z < 0.5 (strict, as engine.py lines 48–51). The backtest used 0.22 (line 49 / configs.py); Atlas is measuring the difference. Uses the latest French month at or before the run month, never the nowcast.
 - **T5**: each January from 2029 to 2032, flags *watch* if A < 95% of 300,000·1.07^(t−2027) **and** A·1.05^(2033−t) < $458,112 (both strict). In January 2033 it reports the shortfall and min(shortfall, Section B) in dollars. The funding plan belongs to Phase 3.
-- **T6**: reports "step n of 10" for the calendar quarter containing asof_date (`ten_step`, same as `optimize.targets.glide_step`, and as PRD draft v3 §7 "quarter 2 of 10"). Q4 2030 is step 1, January 2033 is step 10, and before Q4 2030 it is `not_scheduled` with 0 of 10.
+- **T6**: reports "step n of 10" for the calendar quarter containing the **trade date** (`run_date`; default the next NYSE trading day after asof_date). This is exactly `optimize.targets.glide_step_for_asof` (`ten_step`). Step 1 = trades in Q4 2030. A quarter-end data date gives the next quarter's step:
+
+  | asof_date | run_date | step |
+  |---|---|---|
+  | 2030-08-31 | 2030-09-03 | 0 of 10 (`not_scheduled`) |
+  | 2030-09-30 | 2030-10-01 | 1 of 10 (fired, first move) |
+  | 2030-10-31 / 11-30 | Nov / Dec 2030 | 1 of 10 |
+  | 2030-12-31 | 2031-01-02 | 2 of 10 |
+  | 2032-09-30 | 2032-10-01 | 9 of 10 |
+  | 2032-12-31 | January 2033 | 10 of 10 (end mix) |
+
+  `values` carry `trade_date`. An explicit `run_date` input overrides the default (e.g. a Dec-31 trade stays in Q4).
 - **month_complete=False**: no rule is evaluated and state is unchanged.
 - **Missing input**: the trigger is skipped with a reason and its state is left unchanged.
 
@@ -82,10 +93,14 @@ General rule (decided 2026-11-29): where the PRD is silent, Phase 2 matches the 
 | input | limit | measured |
 |---|---|---|
 | prices: T1 market data, T5 holdings | > 5 NYSE trading days | trading days after the data's `asof_date` up to the run's asof_date |
-| fundamentals: T3, per name | > 120 days after filing | calendar days from `FundamentalsInput.filing_date` to asof_date. If no filing date is given, from `period_end` (`fundamentals_missing_filing_date = "use_period_end"`, or `"skip"`) |
+| fundamentals: T3 annual rows (10-K/20-F) | > 455 days after filing | calendar days from `filing_date` (t3_inputs.csv, DATA_FORMATS v1.3) to asof_date. A stale annual row makes all three tests not evaluable for that name (`outcome = "not_evaluable_stale"`, logged in `not_evaluable` and `stale`); an existing cut is kept |
+| fundamentals: T3 quarterly early-warning rows | > 120 days after filing | same measure; stale rows are dropped from the early warning and logged in `early_warning_stale` |
 | French data: T4 | > 2 months behind | month index of the French month vs the run month |
-Data dated after the run's asof_date is always stale. Phase 1's `t3_inputs.csv` has no filing date yet, so with
-current data every annual row is measured from its fiscal period end, and all 11 names are stale as of 2026-10.
+Data dated after the run's asof_date is always stale (no look-ahead; e.g. a 10-Q filed 2026-11-04 is not used for asof 2026-10-30).
+Blank `filing_date`: with `fundamentals_missing_filing_date = "use_period_end"` the age is measured from `period_end`
+and each fallback is logged in `values["filing_date_fallback"]` and the reason; `"skip"` skips the name.
+The retired single key `fundamentals_max_days_after_filing` is rejected by `config.py`.
+Real snapshot (asof 2026-10-30): all 11 annual rows fresh (84-316 days after filing); NWSA and SHOP fire (eps+roe) as pending-review halves; 6 quarterly rows are filed after asof and logged as stale.
 
 ## Dates
 `asof_date` = `CheckerInputs.as_of`, the calendar month-end of the data month (quarter-end on quarterly runs).
@@ -100,7 +115,7 @@ Recorded as `DECISION` notes in `thresholds.toml`; no `TODO` remains there.
 - **Matches engine.py:** T1 same-month redeploy; T1 no step-down; T2 strict comparison and summed shortfall.
 - **T3:** all-3-fail halves behind the gate (reviewer may exit, logged); no automatic restore; manual clear at a quarterly rebalance.
 - **T4:** ln(1.25) per the PRD (backtest 0.22; Atlas measuring).
-- **Staleness:** 5 trading days, 120 days after filing, 2 months.
+- **Staleness:** 5 trading days; T3 455 days (annual) / 120 days (quarterly) after filing; 2 months.
 - **T6:** closed (PRD v3).
-- **Still open, Phase 3's call:** `equity_adjustment_mode` (prd_literal vs backtest). Phase 2 only stores it.
+- **`equity_adjustment_mode = "backtest"`** (Phase 3 decision, matches engine.py). Phase 2 only validates it.
 - **T5 funding order** when SGOV plus the most overweight holding fall short: Phase 3 (optimize/transfer.py).

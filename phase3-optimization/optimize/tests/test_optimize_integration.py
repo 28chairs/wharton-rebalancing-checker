@@ -86,7 +86,8 @@ def test_states_from_real_engine_state_class():
         es2 = mod.EngineState(asof_date="2030-12-31", last_as_of="2030-12-31", run_date="2031-01-02")
         st2 = states_from_engine(es2)
         assert (st2.asof_date, st2.run_date) == (date(2030, 12, 31), date(2031, 1, 2))
-        assert build_targets(st2).sleeves["SGOV"] == A(0.11)          # step 2/10
+        assert build_targets(st2).sleeves["SGOV"] == A(0.05 + 0.30 * 2 / 27)   # research m = 35
+        assert build_targets(st2, QS).sleeves["SGOV"] == A(0.11)                # quarterly_steps 2/10
 
 
 # ------------------------------------------------------------------ Phase 4 adapter
@@ -101,7 +102,11 @@ def test_to_phase4_targets_shape_and_roundtrip():
     r = build_targets(TriggerStates(run_date=date(2031, 1, 2), t2_active=True, t4_active=True, t1_tier=1))
     t4 = to_phase4_targets(r)
     json.dumps(t4)
-    assert t4["base"] == "glide" and t4["glide_step"] == {"quarter": 2, "of": 10}   # ten-step default
+    assert t4["base"] == "glide" and t4["glide_step"] == {
+        "quarter": 2, "of": 10, "fraction": A(2 / 27), "mode": "research_monthly",
+        "research_month": 35, "evaluated_month": "2030-12"}     # label kept for Phase 4, fraction added
+    t4q = to_phase4_targets(build_targets(TriggerStates(run_date=date(2031, 1, 2)), QS))
+    assert t4q["glide_step"] == {"quarter": 2, "of": 10, "fraction": A(0.2), "mode": "quarterly_steps"}
     assert {a["trigger"] for a in t4["adjustments"]} == {"T1", "T4", "T2"}
     _check_roundtrip(t4)
 
@@ -118,8 +123,16 @@ def _contract():
         pytest.skip(f"recommend.contract not importable: {exc}")
 
 
-# New default (ten-step glide) for 2031-01-02 with T2 active: glide step 2 of 10, then T2.
+QS = {"glide_mode": "quarterly_steps"}
+K = 2 / 27   # research_monthly fraction for the 2031-01-02 trade (Dec 2030 close, m = 35)
+G = 1 - 0.75 * K   # growth-sleeve scale: 20% -> 20% - 15% * K
+# research_monthly default, 2031-01-02 with T2 active: glide 2/27, then T2.
 EXPECTED_2031_01_02_T2 = {
+    "SPMO": 0.35 - 0.25 * K - 0.10, "QUAL": 0.40 + 0.10 * K + 0.10, "SGOV": 0.05 + 0.30 * K,
+    **{n: w * G for n, w in BASE_TARGETS.items() if n not in ("SPMO", "QUAL", "SGOV")},
+}
+# quarterly_steps switch (old ten-step default; what Jimmy's fixture still carries): 2/10, then T2.
+EXPECTED_2031_01_02_T2_QS = {
     "SPMO": 0.20, "QUAL": 0.52, "SGOV": 0.11,
     "MSFT": 0.0255, "AVGO": 0.02125, "TSM": 0.02125, "ANET": 0.017,
     "ADBE": 0.02125, "NWSA": 0.01275, "ADSK": 0.01275, "SHOP": 0.01275,
@@ -140,14 +153,16 @@ def test_phase4_contract_accepts_our_targets_quarterly():
     asof = date.fromisoformat(d["data_timestamp"][:10])           # 2030-12-31 data date
     run = date.fromisoformat(d["run_date"])                       # 2031-01-02 trade date
     r = build_targets(TriggerStates(asof_date=asof, run_date=run, t2_active=True))
-    # ten-step default: glide 2/10 + T2
     assert r.weights == A(EXPECTED_2031_01_02_T2, abs=1e-12)
-    assert sleeves_of(r.steps[0].weights_after) == A(
+    assert sum(EXPECTED_2031_01_02_T2.values()) == A(1.0)
+    rq = build_targets(TriggerStates(asof_date=asof, run_date=run, t2_active=True), QS)
+    assert rq.weights == A(EXPECTED_2031_01_02_T2_QS, abs=1e-12)
+    assert sleeves_of(rq.steps[0].weights_after) == A(
         {"SPMO": 0.30, "QUAL": 0.42, "GROWTH": 0.17, "SGOV": 0.11})
     t4 = to_phase4_targets(r)
-    assert t4["glide_step"] == {"quarter": 2, "of": 10}
-    assert t4["notes"]["dates"] == {"asof_date": "2030-12-31", "run_date": "2031-01-02",
-                                    "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"}
+    assert (t4["glide_step"]["quarter"], t4["glide_step"]["of"]) == (2, 10)
+    assert t4["glide_step"]["fraction"] == A(K)
+    assert t4["notes"]["dates"]["asof_date"] == "2030-12-31" and t4["notes"]["dates"]["run_date"] == "2031-01-02"
     d["targets"] = t4
     d.update(phase4_run_fields(r))
     assert phase4_run_fields(r) == {"run_date": "2031-01-02", "asof_date": "2030-12-31"}
@@ -159,9 +174,13 @@ def test_phase4_contract_accepts_our_targets_quarterly():
     assert build_targets(TriggerStates(asof_date=asof, t2_active=True)).weights == A(r.weights)
 
 
-def test_phase4_fixture_matches_new_default_glide():
+def test_phase4_fixture_still_on_quarterly_steps_values():
+    # Jimmy's fixture predates the research_monthly default (2026-11-29 12:23); it matches the
+    # quarterly_steps switch, not the new default. Expected divergence, reported, not edited.
     d = _fixture("quarterly_t6_t2.json")
-    assert d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2, abs=1e-6)
+    if d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2, abs=1e-6):
+        return                                         # fixture updated to the new default
+    assert d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2_QS, abs=1e-6)
     assert d["targets"]["glide_step"] == {"quarter": 2, "of": 10}
 
 
@@ -174,7 +193,11 @@ def test_phase4_contract_accepts_our_jan2033_transfer():
     run = date.fromisoformat(d["run_date"])
     asof = date.fromisoformat(d["data_timestamp"][:10])
     r = build_targets(TriggerStates(asof_date=asof, run_date=run))
-    assert r.sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
+    k = 26 / 27                                    # research_monthly: Dec 2032 close, m = 59 (not 1.0)
+    assert r.sleeves == A({"SPMO": 0.35 - 0.25 * k, "QUAL": 0.40 + 0.10 * k, "GROWTH": 0.20 - 0.15 * k,
+                           "SGOV": 0.05 + 0.30 * k})
+    assert build_targets(TriggerStates(asof_date=asof, run_date=run), QS).sleeves == A(
+        {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
     h = {k: p["shares"] * p["price"] for k, p in d["holdings"]["positions"].items()}
     h["CASH"] = d["holdings"].get("cash", 0.0)
     plan = plan_transfer(run, d["section_a_value"], h, r.weights, asof_date=asof)
@@ -202,10 +225,17 @@ def test_states_from_engine_t3_action_and_rereview():
         states_from_engine(e)
 
 
+# Fixtures whose targets sit on the glide and therefore change under the research_monthly default.
+GLIDE_FIXTURES = {"quarterly_t6_t2.json", "monthly_active_hold.json", "jan2033_t5_transfer.json"}
+
+
 @pytest.mark.parametrize("mode", ["backtest", "prd_literal"])
-def test_all_phase4_fixtures_reproduced(mode):
+@pytest.mark.parametrize("gmode", ["research_monthly", "quarterly_steps"])
+def test_all_phase4_fixtures_reproduced(mode, gmode):
     """Rebuild every recommend/ fixture's target weights from its trigger statuses and dates.
-    None of them has T1 and T2 active together, so the mode change does not move them."""
+    None has T1 and T2 active together, so the T1-order mode does not move them. Under
+    quarterly_steps (the glide the fixtures were built with) all match; under research_monthly
+    exactly the glide fixtures differ."""
     import glob
     from optimize import T3Name
     files = sorted(glob.glob(str(ROOT / "recommend" / "tests" / "fixtures" / "*.json")))
@@ -223,5 +253,11 @@ def test_all_phase4_fixtures_reproduced(mode):
         st = TriggerStates(asof_date=date.fromisoformat(asof), run_date=date.fromisoformat(d["run_date"]),
                            t1_tier=t1, t2_active=on("T2"), t4_active=on("T4"), t3=t3)
         assert not (st.t1_tier and st.t2_active), f"{f}: T1+T2 fixture - mode would matter"
-        r = build_targets(st, {"equity_adjustment_mode": mode})
-        assert r.weights == A(tw, abs=1e-6), Path(f).name
+        r = build_targets(st, {"equity_adjustment_mode": mode, "glide_mode": gmode})
+        same = r.weights == A(tw, abs=1e-6)
+        if gmode == "research_monthly" and Path(f).name in GLIDE_FIXTURES:
+            # known divergence until Jimmy regenerates: the fixture must then still be the quarterly_steps answer
+            assert same or build_targets(st, {"equity_adjustment_mode": mode, "glide_mode": "quarterly_steps"}
+                                         ).weights == A(tw, abs=1e-6), Path(f).name
+        else:
+            assert same, Path(f).name

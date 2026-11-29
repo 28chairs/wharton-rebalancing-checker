@@ -84,3 +84,21 @@ def test_real_store_latest_complete_month(cfg):
         annual, quarterly = load_t3_inputs(t3)
         assert all(f.basis == "annual" for f in annual.values())
         assert quarterly and all(f.basis.startswith("quarterly") for f in quarterly.values())
+
+
+def test_t3_inputs_filing_date_read(tmp_path, cfg):
+    p = tmp_path / "t3_inputs.csv"
+    p.write_text("ticker,basis,official,period_end,prior_period_end,eps,eps_prior,roe,roe_prior,debt_ebitda,"
+                 "debt_ebitda_prior,filing_date,filing_form\n"
+                 "NWSA,annual,True,2028-06-30,2027-06-30,1.0,2.0,0.05,0.12,1.8,2.1,2028-08-10,10-K\n"
+                 "SHOP,annual,True,2027-12-31,2026-12-31,0.5,1.0,0.05,0.12,0.1,0.8,,\n"
+                 "NWSA,quarterly_yoy_early_warning,False,2028-12-31,2027-12-31,0.2,0.5,0.05,0.12,1.8,2.1,2029-02-05,10-Q\n")
+    annual, quarterly = load_t3_inputs(p)
+    assert annual["NWSA"].filing_date == dt.date(2028, 8, 10) and annual["NWSA"].filing_form == "10-K"
+    assert annual["SHOP"].filing_date is None and quarterly["NWSA"].filing_form == "10-Q"
+    from trigger_engine.rules import evaluate_t3
+    from trigger_engine.state import T3State
+    o = evaluate_t3(annual, {}, T3State(), cfg, dt.date(2029, 2, 28), quarterly=quarterly)
+    assert "NWSA" in o.state.cuts                                  # filed 202 days ago: fresh
+    assert o.result.values["filing_date_fallback"][0].startswith("SHOP: filing_date missing")
+    assert "SHOP" in o.state.cuts                                  # period end 425 days ago: fresh

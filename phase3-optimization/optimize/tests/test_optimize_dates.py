@@ -8,8 +8,10 @@ from optimize import (TriggerStates, build_targets, glide_step, glide_step_for_a
                       sleeves_of, states_from_engine, to_phase4_targets)
 
 A = pytest.approx
+QS = {"glide_mode": "quarterly_steps"}
 
-# (asof_date, run_date, step) under the ten-step default. run_date = next trading day.
+# (asof_date, run_date, glide quarter label) - the label is the same in every glide_mode.
+# run_date = next trading day.
 TABLE = [
     (date(2030, 6, 30), date(2030, 7, 1), 0),
     (date(2030, 8, 31), date(2030, 9, 3), 0),     # monthly run, still pre-glide
@@ -42,13 +44,22 @@ def test_quarter_end_asof_gives_next_quarter_step():
     # the data date 2030-12-31 is in Q4 2030, but the trade is in Q1 2031 -> 2/10, not 1/10
     r = build_targets(TriggerStates(asof_date=date(2030, 12, 31)))
     assert r.run_date == date(2031, 1, 2) and r.asof_date == date(2030, 12, 31)   # NYSE: Jan 1 closed
+    assert r.glide["quarter"] == 2 and r.glide["fraction"] == A(2 / 27)           # research_monthly default
+    assert r.sleeves == A({"SPMO": 0.35 - 0.25 * 2 / 27, "QUAL": 0.40 + 0.10 * 2 / 27,
+                           "GROWTH": 0.20 - 0.15 * 2 / 27, "SGOV": 0.05 + 0.30 * 2 / 27})
+    r = build_targets(TriggerStates(asof_date=date(2030, 12, 31)), QS)
     assert r.sleeves == A({"SPMO": 0.30, "QUAL": 0.42, "GROWTH": 0.17, "SGOV": 0.11})
 
 
-def test_january_2033_trading_lands_on_end_mix():
-    r = build_targets(TriggerStates(asof_date=date(2032, 12, 31), run_date=date(2033, 1, 3)))
+def test_january_2033_trading_end_mix():
+    # quarterly_steps: exactly 10/50/5/35
+    r = build_targets(TriggerStates(asof_date=date(2032, 12, 31), run_date=date(2033, 1, 3)), QS)
     assert r.sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
-    assert "step 10 of 10" in r.steps[0].description
+    assert "quarter 10 of 10" in r.steps[0].description
+    # research_monthly default: 26/27 (research's last rebalance is the Dec 2032 close, m = 59), reported
+    r = build_targets(TriggerStates(asof_date=date(2032, 12, 31), run_date=date(2033, 1, 3)))
+    assert r.glide["fraction"] == A(26 / 27) and r.sleeves["SGOV"] == A(0.05 + 0.30 * 26 / 27)
+    assert any("not fully reached" in n for n in r.notes)
 
 
 def test_inconsistent_dates_refused():
@@ -106,7 +117,8 @@ STATE = {"version": 1, "last_as_of": "2030-12-31", "t1": {"stage": "normal"}, "t
 def test_engine_state_last_as_of_is_asof_date():
     st = states_from_engine(STATE, run_date=date(2031, 1, 2))
     assert st.asof_date == date(2030, 12, 31) and st.run_date == date(2031, 1, 2)
-    assert build_targets(st).sleeves["SGOV"] == A(0.11)
+    assert build_targets(st).sleeves["SGOV"] == A(0.05 + 0.30 * 2 / 27)
+    assert build_targets(st, QS).sleeves["SGOV"] == A(0.11)
 
 
 def test_engine_result_dict_as_of_is_asof_date():
@@ -132,7 +144,8 @@ def test_engine_state_dates_read_from_state():
 
 def test_engine_state_jan_2033():
     st = states_from_engine({**STATE, "asof_date": "2032-12-31", "run_date": "2033-01-03", "t2": {"active": False}})
-    assert build_targets(st).sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
+    assert build_targets(st, QS).sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
+    assert build_targets(st).glide["fraction"] == A(26 / 27)
 
 
 def test_states_from_engine_as_of_is_deprecated_fallback():

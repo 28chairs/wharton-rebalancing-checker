@@ -50,6 +50,8 @@ class TriggerStates:
     t4_active: bool = False
     # T6: None -> derive from the dates (calendar rule). Phase 2 may pass an explicit step 0..N (N = glide_total_steps(), 10 by default).
     t6_step: Optional[int] = None
+    # T6 explicit glide fraction 0..1 (any glide_mode). None -> derive from the dates.
+    t6_fraction: Optional[float] = None
     # Free-form trigger input values from Phase 2, echoed into the log untouched.
     inputs: dict = field(default_factory=dict)
     # DEPRECATED alias with the OLD meaning: the trade date (what run_date means now).
@@ -103,6 +105,7 @@ class TargetResult:
     mv_tilt: Optional[dict]
     checks: dict               # {"ok": bool, "violations": [...]}
     notes: list
+    glide: Optional[dict] = None  # {mode, fraction, quarter, of, evaluated_month, m}
 
     def to_dict(self) -> dict:
         out = asdict(self)

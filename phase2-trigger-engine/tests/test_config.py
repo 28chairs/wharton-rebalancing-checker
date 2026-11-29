@@ -41,14 +41,23 @@ def test_decisions_recorded_no_open_todos():
         assert "DECISION" in text[max(0, idx - 900):idx], key
     for cite in ("line 56", "lines 64-67", "line 57", "line 83", "line 40", "line 39", "line 36", "line 49"):
         assert cite in text, cite
-    assert "OPEN (Phase 3 decision" in text      # equity_adjustment_mode is Phase 3's call
+    assert "DECISION (Phase 3" in text            # equity_adjustment_mode decided by Phase 3
 
 
 def test_engine_py_matching_values(cfg):
     assert cfg.t1.allow_same_month_redeploy is True and cfg.t1.allow_deescalation is False
     assert cfg.t2.shortfall_inclusive is False and cfg.t2.shortfall_aggregation == "sum"
     st = cfg.staleness
-    assert (st.prices_max_trading_days, st.fundamentals_max_days_after_filing, st.french_max_months_behind) == (5, 120, 2)
+    assert (st.prices_max_trading_days, st.fundamentals_annual_max_days_after_filing,
+            st.fundamentals_quarterly_max_days_after_filing, st.french_max_months_behind) == (5, 455, 120, 2)
+    assert cfg.resolver.equity_adjustment_mode == "backtest"
+
+
+def test_retired_staleness_key_rejected():
+    raw = _raw()
+    raw["staleness"]["fundamentals_max_days_after_filing"] = 120
+    with pytest.raises(ConfigError, match="retired"):
+        config_from_dict(raw)
 
 
 def test_no_threshold_literals_in_rules():

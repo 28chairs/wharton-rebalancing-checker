@@ -2,12 +2,12 @@
 
 Application order (PRD §5 priority + conflict rules; optimized-triggers.md §1 conflict
 rules; backtest/engine.py):
-  1. T6 glide sets the base mix (calendar).
-  1b. [mode "prd_literal", default] T1 sets the SGOV level here (PRD §5 "after 6 and 1").
+  1. T6 glide sets the base mix (glide_mode; default "research_monthly").
+  1b. [mode "prd_literal"] T1 sets the SGOV level here (PRD §5 "after 6 and 1").
   2. T4 trim and T3 halving cut growth names; per name the LARGER cut applies once
      (PRD §5 "Overlapping cuts"). Proceeds -> QUAL.
   3. T2 shifts 10 points SPMO -> QUAL (MV tilt logged only).
-  4. [mode "backtest"] T1 runs here instead, scaling the shifted equities.
+  4. [mode "backtest", default] T1 runs here instead, scaling the shifted equities.
 T1 always sets SGOV = max(glide SGOV, tier SGOV) and scales SPMO/QUAL/growth pro-rata.
 T5 is a dollar transfer, see transfer.py.
 """
@@ -27,55 +27,116 @@ def _qidx(year: int, quarter: int) -> int:
     return year * 4 + (quarter - 1)
 
 
-T6_CONVENTIONS = ("ten_step", "nine_step_ends_q4_2032", "backtest")
+GLIDE_MODES = ("research_monthly", "quarterly_steps", "quarterly_steps_ends_q4_2032")
+_OLD_GLIDE_NAMES = {
+    "ten_step": "quarterly_steps",
+    "nine_step_ends_q4_2032": "quarterly_steps_ends_q4_2032",
+    "prd_sample": "quarterly_steps_ends_q4_2032",
+    "backtest": "research_monthly (the k/9 quarter-start version was removed: it lagged the "
+                "research glide by two months, validation/VARIANCE.md root cause B)",
+}
 
 
-def _t6_conv(cfg: dict) -> str:
-    conv = cfg["t6_convention"]
-    if conv not in T6_CONVENTIONS:
-        hint = " ('prd_sample' was renamed 'nine_step_ends_q4_2032')" if conv == "prd_sample" else ""
-        raise ValueError(f"unknown t6_convention {conv!r}; use one of {T6_CONVENTIONS}{hint}")
-    return conv
+def glide_mode(cfg: dict | None = None) -> str:
+    cfg = get_cfg(cfg)
+    if "t6_convention" in cfg:
+        old = cfg["t6_convention"]
+        new = _OLD_GLIDE_NAMES.get(old, "one of " + ", ".join(GLIDE_MODES))
+        raise ValueError(f"config key 't6_convention' was renamed 'glide_mode' (2026-11-29); "
+                         f"t6_convention={old!r} -> glide_mode={new}")
+    mode = cfg["glide_mode"]
+    if mode not in GLIDE_MODES:
+        hint = f" ({mode!r} was renamed: use {_OLD_GLIDE_NAMES[mode]})" if mode in _OLD_GLIDE_NAMES else ""
+        raise ValueError(f"unknown glide_mode {mode!r}; use one of {GLIDE_MODES}{hint}")
+    return mode
 
 
 def glide_total_steps(cfg: dict | None = None) -> int:
-    """Number of quarterly steps from base to the end mix.
+    """Number of quarters in the glide LABEL ("quarter X of N", the field Phase 4 reads).
 
     span = quarters from the glide start (2030Q4) to the end quarter (2033Q1) = 9.
-      "ten_step" (default): moves in 2030Q4, 2031Q1, ..., 2032Q4 AND 2033Q1 -> span + 1 = 10
-      "nine_step_ends_q4_2032", "backtest": span = 9
+      "research_monthly", "quarterly_steps": trades in 2030Q4 ... 2033Q1 -> span + 1 = 10
+      "quarterly_steps_ends_q4_2032": span = 9
+    In research_monthly the label only names the trade quarter; the weights use glide_fraction.
     """
     cfg = get_cfg(cfg)
     span = _qidx(*cfg["t6_end"]) - _qidx(*cfg["t6_start"])
-    return span + 1 if _t6_conv(cfg) == "ten_step" else span
+    return span if glide_mode(cfg) == "quarterly_steps_ends_q4_2032" else span + 1
 
 
 def glide_step(run_date: date, cfg: dict | None = None) -> int:
-    """Glide step 0..N for the calendar quarter containing the TRADE date `run_date`
-    (fraction = step/N). For a data date use glide_step_for_asof(asof_date).
-
-    cfg["t6_convention"]:
-      "ten_step" (default, coordinator decision 2026-11-29; PRD §4 T6 "by January 2033"):
-          N = 10, +1/10 of the base->end gap per quarter. 2030Q4 -> 1 (first move),
-          2031Q1 -> 2, ..., 2032Q4 -> 9, 2033Q1 (January 2033) -> 10 = 10/50/5/35.
-      "nine_step_ends_q4_2032" (formerly "prd_sample"): N = 9. 2030Q4 -> 1, 2031Q1 -> 2,
-          ..., 2032Q4 -> 9 = end mix (one quarter early).
-      "backtest": N = 9. 2030Q4 -> 0 (no move), 2031Q1 -> 1, ..., 2033Q1 -> 9. Matches
-          backtest/results2.py & mc_t5.py (a = (m - 33)/27, month 33 = Oct 2030,
-          month 60 = Jan 2033) at each quarter start.
-    """
+    """Glide quarter label 0..N for the calendar quarter containing the TRADE date `run_date`.
+    2030Q4 -> 1, 2031Q1 -> 2, ..., 2033Q1 -> 10 (N = 10; the ends_q4_2032 mode caps at 9 in 2032Q4).
+    In the quarterly modes the glide fraction is step / N. In research_monthly it is NOT
+    (see glide_fraction); the label is kept so Phase 4's "quarter X of N" still works.
+    For a data date use glide_step_for_asof(asof_date)."""
     cfg = get_cfg(cfg)
     q = _qidx(run_date.year, (run_date.month - 1) // 3 + 1)
-    elapsed = q - _qidx(*cfg["t6_start"])
-    if _t6_conv(cfg) != "backtest":
-        elapsed += 1
+    elapsed = q - _qidx(*cfg["t6_start"]) + 1
     return max(0, min(glide_total_steps(cfg), elapsed))
 
 
 def glide_step_for_asof(asof_date: date, cfg: dict | None = None) -> int:
-    """Glide step for trades made after data date `asof_date` (dates.py convention):
-    the step of the quarter containing the next trading day after asof_date. asof 2030-12-31 -> 2/10."""
+    """Glide quarter label for trades made after data date `asof_date` (dates.py convention):
+    the label of the quarter containing the next trading day after asof_date. asof 2030-12-31 -> 2."""
     return glide_step(implied_trade_date(asof_date), cfg)
+
+
+def _midx(year: int, month: int, cfg: dict) -> int:
+    y0, m0 = cfg["t6_research_month0"]
+    return (year - y0) * 12 + (month - m0)
+
+
+def research_fraction(m: int, cfg: dict | None = None) -> float:
+    """Research glide a = clip((m - start) / (end - start), 0, 1); default start 33 (Oct 2030),
+    end 60 (Jan 2033), i.e. (m - 33) / 27 (backtest/results2.py glide_fn, mc_t5.py bw)."""
+    cfg = get_cfg(cfg)
+    sy, sq = cfg["t6_start"]; ey, eq = cfg["t6_end"]
+    start = _midx(sy, 3 * (sq - 1) + 1, cfg)
+    end = _midx(ey, 3 * (eq - 1) + 1, cfg)
+    return min(1.0, max(0.0, (m - start) / (end - start)))
+
+
+def glide_fraction(asof_date: date | None = None, run_date: date | None = None,
+                   cfg: dict | None = None) -> dict:
+    """Glide position for one trade. Returns {mode, fraction, quarter, of, m, evaluated_month}.
+
+    research_monthly ("data_month", default): m = months since 2028-01 of the latest quarter-end
+      month (Mar/Jun/Sep/Dec) <= the data month. That is exactly engine.py: glide(i) is evaluated at
+      the close of month i and the quarter-end rebalance happens at that close. The data month is
+      asof_date's month; if only run_date is given, the month before run_date's month.
+      Off-cycle (non-quarter-end) data dates keep the latest quarter-end value (quarterly checker).
+    research_monthly ("trade_month" switch): m = the quarter-start month of the trade date.
+    quarterly modes: fraction = glide_step(trade date) / N.
+    """
+    cfg = get_cfg(cfg)
+    mode = glide_mode(cfg)
+    if run_date is None:
+        if asof_date is None:
+            raise ValueError("glide_fraction needs asof_date or run_date")
+        run_date = implied_trade_date(asof_date)
+    n = glide_total_steps(cfg)
+    label = glide_step(run_date, cfg)
+    out = {"mode": mode, "quarter": label, "of": n, "m": None, "evaluated_month": None}
+    if mode != "research_monthly":
+        out["fraction"] = label / n
+        return out
+    ev = cfg["t6_research_eval"]
+    if ev == "data_month":
+        if asof_date is not None:
+            y, mo = asof_date.year, asof_date.month
+        else:
+            y, mo = (run_date.year, run_date.month - 1) if run_date.month > 1 else (run_date.year - 1, 12)
+        mo -= mo % 3                       # latest quarter-end month <= data month
+        if mo == 0:
+            y, mo = y - 1, 12
+    elif ev == "trade_month":
+        y, mo = run_date.year, run_date.month - (run_date.month - 1) % 3   # quarter-start month
+    else:
+        raise ValueError(f"unknown t6_research_eval {ev!r}; use 'data_month' or 'trade_month'")
+    m = _midx(y, mo, cfg)
+    out.update(m=m, evaluated_month=f"{y:04d}-{mo:02d}", fraction=research_fraction(m, cfg))
+    return out
 
 
 def sleeves_of(weights: dict) -> dict:
@@ -87,13 +148,14 @@ def sleeves_of(weights: dict) -> dict:
     }
 
 
-def glide_weights(step: int, cfg: dict | None = None) -> dict:
-    """Name-level weights at glide step `step` (linear between base and end mix).
+def glide_weights_at(fraction: float, cfg: dict | None = None) -> dict:
+    """Name-level weights at glide fraction a in [0, 1] (linear between base and end mix).
     Growth names keep their PRD §2 proportions (scaled pro-rata)."""
     cfg = get_cfg(cfg)
+    if not -1e-12 <= fraction <= 1 + 1e-12:
+        raise ValueError(f"glide fraction must be in [0, 1], got {fraction}")
+    a = min(1.0, max(0.0, fraction))
     base = dict(cfg["base_targets"])
-    n = glide_total_steps(cfg)
-    a = max(0, min(n, step)) / n
     bs = sleeves_of(base)
     end = cfg["t6_end_mix"]
     tgt = {k: (1 - a) * bs[k] + a * end[k] for k in bs}
@@ -103,6 +165,13 @@ def glide_weights(step: int, cfg: dict | None = None) -> dict:
         if nme in base:
             out[nme] = base[nme] * g_scale
     return out
+
+
+def glide_weights(step: int, cfg: dict | None = None) -> dict:
+    """Weights at quarterly step `step` of glide_total_steps(cfg) (= step / N). This is the
+    quarterly_steps helper; in research_monthly use glide_weights_at(glide_fraction(...)["fraction"])."""
+    n = glide_total_steps(cfg)
+    return glide_weights_at(max(0, min(n, step)) / n, cfg)
 
 
 def _apply_t1(w: dict, tier: int, cfg: dict, steps: list, notes: list) -> dict:
@@ -127,19 +196,42 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
     """Pure function: trigger states in, target weights + audit trail out."""
     cfg = get_cfg(cfg)
     steps, notes = [], []
+    mode_g = glide_mode(cfg)
     total = glide_total_steps(cfg)
-    step = states.t6_step if states.t6_step is not None else glide_step(states.trade_date, cfg)
-    if not 0 <= step <= total:
-        raise ValueError(f"t6_step must be in [0, {total}], got {step}")
+    if states.t6_step is not None and states.t6_fraction is not None:
+        raise ValueError("give t6_step or t6_fraction, not both")
+    if states.t6_step is not None:
+        if mode_g == "research_monthly":
+            raise ValueError("t6_step is a quarterly_steps input; with glide_mode 'research_monthly' "
+                             "pass t6_fraction (0..1) or leave both None to use the dates")
+        step = states.t6_step
+        if not 0 <= step <= total:
+            raise ValueError(f"t6_step must be in [0, {total}], got {step}")
+        glide = {"mode": mode_g, "quarter": step, "of": total, "fraction": step / total,
+                 "m": None, "evaluated_month": None, "source": "explicit t6_step"}
+    elif states.t6_fraction is not None:
+        if not 0 <= states.t6_fraction <= 1:
+            raise ValueError(f"t6_fraction must be in [0, 1], got {states.t6_fraction}")
+        glide = {"mode": mode_g, "quarter": glide_step(states.trade_date, cfg), "of": total,
+                 "fraction": float(states.t6_fraction), "m": None, "evaluated_month": None,
+                 "source": "explicit t6_fraction"}
+    else:
+        glide = dict(glide_fraction(states.asof_date, states.trade_date, cfg), source="dates")
+    a = glide["fraction"]
 
     # 1. T6 glide / base
-    w = glide_weights(step, cfg)
-    if step == 0:
+    w = glide_weights_at(a, cfg)
+    if glide["quarter"] == 0 and a == 0:
         steps.append(Step("BASE", "PRD §2 targets 35/40/20/5 (glide not started)", dict(w)))
     else:
         s = sleeves_of(w)
-        steps.append(Step("T6", f"glide step {step} of {total} toward 10/50/5/35: "
+        where = (f"research a = (m - 33)/27 at m = {glide['m']} ({glide['evaluated_month']} close)"
+                 if glide["m"] is not None else f"{glide['mode']}")
+        steps.append(Step("T6", f"glide quarter {glide['quarter']} of {total}, fraction {a:.4f} ({where}) toward 10/50/5/35: "
                           f"SPMO {s['SPMO']:.2%} / QUAL {s['QUAL']:.2%} / growth {s['GROWTH']:.2%} / SGOV {s['SGOV']:.2%}", dict(w)))
+        if glide["quarter"] == total and a < 1 - 1e-12:
+            notes.append(f"T6: final glide quarter but fraction {a:.4f} < 1 (research glide reaches 1.0 only at "
+                         f"m = 60, Jan 2033 close); end mix 10/50/5/35 not fully reached")
 
     mode = cfg["equity_adjustment_mode"]
     if mode not in ("prd_literal", "backtest"):
@@ -216,4 +308,4 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
 
     w = {k: (0.0 if abs(v) < 1e-15 else v) for k, v in w.items()}
     return TargetResult(asof_date=states.asof_date, run_date=states.trade_date, weights=w, sleeves=sleeves_of(w), steps=steps,
-                        mv_tilt=mv, checks=check_weights(w, cfg), notes=notes)
+                        mv_tilt=mv, checks=check_weights(w, cfg), notes=notes, glide=glide)

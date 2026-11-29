@@ -52,5 +52,16 @@ def test_bad_version_and_stage():
 
 def test_phase3_adapter_accepts_state():
     adapters = pytest.importorskip("optimize.adapters")
-    st = adapters.states_from_engine(EngineState.from_dict(ENGINE), dt.date(2031, 1, 31))
+    from trigger_engine.trading_calendar import next_trading_day
+    asof = dt.date(2031, 1, 31)
+    st = adapters.states_from_engine(EngineState.from_dict(ENGINE), asof_date=asof,
+                                     run_date=next_trading_day(asof))
     assert st.t1_tier == 2 and st.t2_active and st.t3["NWSA"].confirmed
+
+
+def test_phase3_adapter_reads_dates_from_state(recwarn):
+    adapters = pytest.importorskip("optimize.adapters")
+    es = EngineState.from_dict({**ENGINE, "asof_date": "2031-01-31", "run_date": "2031-02-03"})
+    st = adapters.states_from_engine(es)
+    assert st.t1_tier == 2
+    assert not [w for w in recwarn if issubclass(w.category, DeprecationWarning)]

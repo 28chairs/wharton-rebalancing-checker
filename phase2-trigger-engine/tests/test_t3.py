@@ -180,28 +180,54 @@ def test_refire_after_clear_starts_new_review(cfg):
     assert o2.state.cuts["NWSA"].review == "pending" and "NWSA" in o2.state.cleared
 
 
-# ---- staleness (120 days after filing) --------------------------------------------
-@pytest.mark.parametrize("days,stale", [(119, False), (120, False), (121, True)])
-def test_fundamentals_staleness_limit(cfg, days, stale):
+# ---- staleness: annual 455 days, quarterly 120 days after the SEC filing --------
+@pytest.mark.parametrize("days,stale", [(454, False), (455, False), (456, True)])
+def test_annual_staleness_limit(cfg, days, stale):
     x = f(-0.5, -0.1, 0.0, filing=D - dt.timedelta(days=days))
     assert (stale_fundamentals(x, D, cfg) is not None) == stale
     o = evaluate_t3({"SHOP": x}, {}, EMPTY, cfg, D)
     assert ("SHOP" in o.state.cuts) == (not stale)
     if stale:
-        assert o.result.status == "skipped" and "121 days" in o.result.values["stale"][0]
+        info = o.result.values["names"]["SHOP"]
+        assert info["outcome"] == "not_evaluable_stale" and info["evaluable"] == 0
+        assert o.result.status == "skipped" and "456 days" in o.result.values["stale"][0]
+        assert "limit 455 for annual rows" in o.result.values["stale"][0]
+        assert o.result.values["not_evaluable"][0].startswith("SHOP all tests: stale annual row")
 
 
-def test_missing_filing_date_uses_period_end(cfg):
-    x = f(-0.5, -0.1, 0.0, filing=None, period_end=dt.date(2028, 6, 30))
-    assert "period end" in stale_fundamentals(x, D, cfg)
-    assert stale_fundamentals(f(filing=None, period_end=dt.date(2028, 12, 31)), D, cfg) is None
+@pytest.mark.parametrize("days,stale", [(119, False), (120, False), (121, True)])
+def test_quarterly_staleness_limit(cfg, days, stale):
+    q = f(-0.5, -0.1, 1.0, basis="quarterly_yoy_early_warning", filing=D - dt.timedelta(days=days))
+    assert (stale_fundamentals(q, D, cfg) is not None) == stale
+    o = evaluate_t3(None, {}, EMPTY, cfg, D, quarterly={"SHOP": q})
+    assert o.state == EMPTY                                   # never fires either way
+    assert o.result.values["early_warning_names"] == ([] if stale else ["SHOP"])
+    if stale:
+        assert "limit 120 for quarterly_yoy_early_warning rows" in o.result.values["early_warning_stale"][0]
+
+
+def test_missing_filing_date_falls_back_to_period_end_and_logs(cfg):
+    x = f(-0.5, -0.1, 0.0, filing=None, period_end=dt.date(2028, 6, 30))       # 243 days: fresh for annual
+    assert stale_fundamentals(x, D, cfg) is None
+    o = evaluate_t3({"SHOP": x}, {}, EMPTY, cfg, D)
+    assert "SHOP" in o.state.cuts
+    assert o.result.values["filing_date_fallback"] == [
+        "SHOP: filing_date missing (annual); staleness measured from period end 2028-06-30"]
+    assert "filing date fallback" in o.result.reason
+    old = f(filing=None, period_end=D - dt.timedelta(days=456))
+    assert "period end (filing date missing)" in stale_fundamentals(old, D, cfg)
     assert stale_fundamentals(f(filing=None, period_end=None), D, cfg) is not None
     c = replace(cfg, staleness=replace(cfg.staleness, fundamentals_missing_filing_date="skip"))
-    assert stale_fundamentals(f(filing=None, period_end=dt.date(2028, 12, 31)), D, c) is not None
+    assert stale_fundamentals(x, D, c) is not None
+
+
+def test_filing_date_preferred_over_period_end(cfg):
+    x = f(filing=D - dt.timedelta(days=10), period_end=D - dt.timedelta(days=600))
+    assert stale_fundamentals(x, D, cfg) is None
 
 
 def test_stale_name_keeps_existing_cut(cfg):
-    x = f(0.1, 0.0, 0.0, filing=dt.date(2028, 1, 31))
+    x = f(0.1, 0.0, 0.0, filing=dt.date(2027, 6, 30))
     o = evaluate_t3({"NWSA": x}, {}, CONFIRMED, cfg, D)
     assert o.state == CONFIRMED and o.result.active
 

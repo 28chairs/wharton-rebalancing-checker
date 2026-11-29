@@ -15,7 +15,6 @@ from typing import Any, Optional
 from .config import get_cfg
 from .dates import to_date
 from .schema import MVInputs, T3Name, TargetResult, TriggerStates
-from .targets import glide_total_steps
 
 # trigger_engine/state.py T1 stages -> tier
 T1_STAGE_TO_TIER = {"normal": 0, "defensive": 1, "escalated": 2}
@@ -35,7 +34,8 @@ def _pick(name: str, from_engine: Optional[date], given: Optional[date], source:
 
 def states_from_engine(engine: Any, as_of: Optional[date] = None, *, asof_date: Optional[date] = None,
                        run_date: Optional[date] = None, t2_mv: Optional[MVInputs] = None,
-                       t6_step: Optional[int] = None, inputs: Optional[dict] = None) -> TriggerStates:
+                       t6_step: Optional[int] = None, inputs: Optional[dict] = None,
+                       t6_fraction: Optional[float] = None) -> TriggerStates:
     """Build TriggerStates from Phase 2 output. The dates come from Phase 2 itself:
 
       EngineState (or its dict):            asof_date (else last_as_of), run_date
@@ -90,7 +90,7 @@ def states_from_engine(engine: Any, as_of: Optional[date] = None, *, asof_date: 
     return TriggerStates(asof_date=asof_date, run_date=run_date,
                          t1_tier=T1_STAGE_TO_TIER[stage],
                          t2_active=bool((d.get("t2") or {}).get("active")), t2_mv=t2_mv, t3=t3,
-                         t4_active=bool((d.get("t4") or {}).get("active")), t6_step=t6_step,
+                         t4_active=bool((d.get("t4") or {}).get("active")), t6_step=t6_step, t6_fraction=t6_fraction,
                          inputs=dict(inputs or {}))
 
 
@@ -122,16 +122,19 @@ def to_phase4_targets(result: TargetResult, transfer_plan: Optional[dict] = None
             if abs(delta) > 1e-12:
                 adjustments.append({"trigger": st.trigger, "ticker": tk, "delta": delta, "note": st.description})
         prev = st.weights_after
-    step_no = None
-    if first.trigger == "T6":
-        try:
-            step_no = int(first.description.split("glide step ")[1].split(" ")[0])
-        except (IndexError, ValueError):
-            step_no = None
+    g = result.glide or {}
+    glide_step = None
+    if first.trigger == "T6" and g:
+        # "quarter"/"of" keep Phase 4's calendar label (2031-01-02 -> quarter 2 of 10 in every mode);
+        # "fraction" is the share of the base -> 10/50/5/35 move actually applied.
+        glide_step = {"quarter": g["quarter"], "of": g["of"], "fraction": g["fraction"], "mode": g["mode"]}
+        if g.get("m") is not None:
+            glide_step.update(research_month=g["m"], evaluated_month=g["evaluated_month"])
     notes: dict = {"checks": result.checks, "notes": list(result.notes),
                    "dates": {"asof_date": result.asof_date.isoformat() if result.asof_date else None,
                              "run_date": result.run_date.isoformat(),
-                             "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"}}
+                             "glide_keyed_on": ("label: quarter of run_date (= next trading day after asof_date); "
+                                                "research_monthly fraction: latest quarter-end month <= asof_date")}}
     if result.mv_tilt is not None:
         notes["t2_mv_tilt"] = result.mv_tilt
         if result.mv_tilt.get("status") == "ok":
@@ -145,7 +148,7 @@ def to_phase4_targets(result: TargetResult, transfer_plan: Optional[dict] = None
         "base": "glide" if first.trigger == "T6" else "ips",
         "base_weights": base_w,
         "adjustments": adjustments,
-        "glide_step": ({"quarter": step_no, "of": glide_total_steps(cfg)} if step_no is not None else None),
+        "glide_step": glide_step,
         "transfer_to_section_a": transfer,
         "notes": notes,
     }

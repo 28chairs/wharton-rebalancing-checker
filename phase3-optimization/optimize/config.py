@@ -82,14 +82,29 @@ DEFAULTS = {
     # Only T2 gives a different answer (T4/T3 are proportional). Phase 3 owns this choice, so
     # thresholds.toml [resolver].equity_adjustment_mode is NOT applied (only reported in notes).
     "equity_adjustment_mode": "backtest",
-    # T6 step counting. Coordinator decision (2026-11-29): default lands the end mix in
-    # January 2033 (PRD §4 T6 "by January 2033"; OPT §3d / BT glide end at Jan 2033), with
-    # Q4 2030 as the first move.
-    #   "ten_step" (default)      = 10 quarterly steps of 1/10: 2030Q4 = 1/10, ..., 2033Q1 = 10/10
-    #   "nine_step_ends_q4_2032"  = 9 steps of 1/9: 2030Q4 = 1/9, ..., 2032Q4 = 9/9 (old default)
-    #   "backtest"                = 9 steps of 1/9: 2030Q4 = 0, 2031Q1 = 1/9, ..., 2033Q1 = 9/9
-    #                               (BT results2.py/mc_t5.py a=(m-33)/27 at quarter starts)
-    "t6_convention": "ten_step",
+    # T6 glide mode. Coordinator decision (2026-11-29, after Phase 5 validation/VARIANCE.md
+    # root cause B): default = the research's monthly linear glide, so Phase 5 reproduces it.
+    #   "research_monthly" (default) = a = clip((m - 33) / 27, 0, 1), m = months since 2028-01
+    #       (BT results2.py glide_fn: a = (i - sm)/(60 - sm), sm = 33; mc_t5.py bw(m)). engine.py
+    #       run() evaluates glide(i) at the close of month i and rebalances there at quarter-ends
+    #       (per.month in 3/6/9/12) -> m = 35, 38, ..., 59. Here: evaluated at the latest
+    #       quarter-end data month <= asof_date (the checker trades quarterly).
+    #   "quarterly_steps" = 10 equal quarterly steps: 2030Q4 = 1/10, ..., 2033Q1 = 10/10
+    #       (was t6_convention "ten_step").
+    #   "quarterly_steps_ends_q4_2032" = 9 steps: 2030Q4 = 1/9, ..., 2032Q4 = 9/9
+    #       (was "nine_step_ends_q4_2032", earlier "prd_sample").
+    # The old t6_convention "backtest" (k/9 at quarter starts) is removed: it lagged the research
+    # by two months (VARIANCE.md). Old key/values raise with a hint (targets.glide_mode).
+    "glide_mode": "research_monthly",
+    # research_monthly: month 0 of the research windows = Jan 2028 (case: Section B deposited at
+    # the start of 2028; validation/PHASE4_CONTRACT.md "month k = 2028-01 + k"). Start / end
+    # months come from t6_start (2030Q4 -> Oct 2030 = m 33) and t6_end (2033Q1 -> Jan 2033 = m 60).
+    "t6_research_month0": (2028, 1),
+    # Which month m is evaluated for a trade: "data_month" (default) = the quarter-end data month
+    # (asof_date), exactly as engine.py; "trade_month" (switch) = the quarter-start month of the
+    # trade date (run_date), which reaches a = 1 on the January 2033 trade but runs 1/27 ahead of
+    # the research at every trade.
+    "t6_research_eval": "data_month",
 }
 
 # Shared single config file (PRD §11 Phase 2: "thresholds live in one file"), owned by
