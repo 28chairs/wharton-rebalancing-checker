@@ -251,6 +251,11 @@ def _funding_plan(run, cfg, mode, plan, forced, tickers, price, current, sweep_t
     residual = h.cash + proceeds - T
     before = residual + n_sweep * (price[sweep_tk] if n_sweep else 0.0)
     tot_over = sum(max(0.0, o) for o in over.values())
+    pool = sum(max(0.0, over.get(k, 0.0)) for k in sells)
+    gs = run.targets.glide_step or {}
+    glide = ""
+    if run.targets.base == "glide" and gs.get("fraction") is not None:
+        glide = f" (T6 glide {float(gs['fraction']) * PP_:.1f}% of the way to the end mix)"
     trades: list[Trade] = []
     for tk in tickers:
         n = sells.get(tk, 0.0)
@@ -268,10 +273,13 @@ def _funding_plan(run, cfg, mode, plan, forced, tickers, price, current, sweep_t
                 f"plan_transfer; the {DEVIATION} makes proportional_overweight the default)")
         txt = (f"{head}: sell {_num(n)} {tk} (${n * p:,.2f}) toward the ${T:,.2f} transfer to Section A "
                f"(${need:,.2f} needed after ${h.cash:,.2f} cash on hand). {tk} is {cur_s} of the post-transfer "
-               f"value ${investable:,.2f} vs Phase 3 target {tgt_s}: ${ov:,.2f} "
+               f"value ${investable:,.2f} vs Phase 3 target {tgt_s}{glide}: ${ov:,.2f} "
                f"{'overweight' if ov >= 0 else 'underweight'}")
-        if mode == "proportional_overweight" and tot_over > 0:
-            txt += f", {ov / tot_over * PP_:.1f}% of the ${tot_over:,.2f} total overweight"
+        if mode == "proportional_overweight" and pool > 0:
+            txt += f", {ov / pool * PP_:.1f}% of the ${pool:,.2f} overweight across the holdings sold"
+            if pool < tot_over - 0.005:
+                txt += (f" (total overweight ${tot_over:,.2f}; shares under the ${cfg.min_trade_usd:,.2f} "
+                        f"minimum re-spread)")
         txt += f"; ends at {fmt_w(post_w)}. No buys in the transfer run"
         if tk in forced:
             txt += f" (kept although under the ${cfg.min_trade_usd:,.2f} minimum: the transfer needs the cash)"

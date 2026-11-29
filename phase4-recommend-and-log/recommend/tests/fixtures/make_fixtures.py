@@ -210,6 +210,10 @@ write("event_t1_defend", {
 # F) January 2033: T5 transfer at the end of the glide path. Targets are Phase 3's post-transfer
 #    weights at research fraction 26/27 (10.93/49.63/33.89/5.56, not the full 10/50/35/5 end mix),
 #    applied by Phase 4 to the remaining Section B value. Holdings were built at the old full end mix.
+#    Phase 3's plan_transfer sales (SGOV first) stay in targets.notes.t5_transfer for reference only;
+#    which holdings Phase 4 sells is its t5_funding setting (default proportional_overweight, the
+#    Claire-approved deviation from PRD §T5: QUAL, SGOV and SPMO are overweight here, the growth
+#    sleeve is underweight and is not bought in the transfer run).
 base = glide(10)
 total = 248_000.0
 hold = holdings({k: total * v * 0.996 for k, v in base.items()}, 300.0)

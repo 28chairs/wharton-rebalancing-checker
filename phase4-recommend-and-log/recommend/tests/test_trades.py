@@ -22,9 +22,12 @@ def test_raw_rounding_never_overspends_whole_shares(load, name):
         assert t.shares > 0 and float(t.shares).is_integer()
         assert t.side in ("BUY", "SELL") and t.reason
         assert t.amount == pytest.approx(t.shares * t.price, abs=0.01)
-        # floor rounding: never above target, short of it by less than one share
-        assert t.post_trade_weight <= t.to_weight + 1e-9
-        assert (t.to_weight - t.post_trade_weight) * plan.investable_value <= t.price + 1e-6
+        if plan.t5_funding in ("", "full_rebalance"):
+            # floor rounding: never above target, short of it by less than one share
+            assert t.post_trade_weight <= t.to_weight + 1e-9
+            assert (t.to_weight - t.post_trade_weight) * plan.investable_value <= t.price + 1e-6
+        else:   # T5 funding sale (default proportional_overweight): sells only, never below target here
+            assert t.side == "SELL" and t.post_trade_weight >= t.to_weight - 1e-9
     _conserves_cash(plan)
 
 
@@ -182,12 +185,12 @@ def test_t1_defend_raises_sgov(load):
     assert not any("Quarterly" in t.reason for t in plan.trades)
 
 
-def test_t5_transfer_rebalances_remaining_value(load):
-    """Current behavior (pending Claire): Phase 4 applies Phase 3's post-transfer targets to
-    B - T; it does NOT separately sell SGOV first. Funding comes from every overweight line."""
+def test_t5_transfer_full_rebalance_setting(load):
+    """t5_funding = "full_rebalance" (the previous default): Phase 3's post-transfer targets are
+    applied to B - T; funding comes from every overweight line, not SGOV first."""
     run = load("jan2033_t5_transfer")
-    plan = build_trade_plan(run, RAW)
-    assert plan.transfer_to_section_a == 41_250.0
+    plan = build_trade_plan(run, RAW, t5_funding="full_rebalance")
+    assert plan.transfer_to_section_a == 41_250.0 and plan.t5_funding == "full_rebalance"
     assert plan.investable_value == pytest.approx(plan.section_b_value - 41_250.0)
     sells = {t.ticker: t.amount for t in plan.trades if t.side == "SELL"}
     assert sum(sells.values()) == pytest.approx(41_250.0 - run.holdings.cash + plan.residual_cash, abs=1.0)

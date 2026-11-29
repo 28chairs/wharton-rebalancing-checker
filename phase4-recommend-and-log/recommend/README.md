@@ -18,13 +18,15 @@ python3 -m recommend verify                                # check the hash chai
 python3 -m recommend export-phase6 [--out-dir DIR]         # Phase 6 decision_log.csv (see below)
 # global: --log PATH (default log/decision_log.jsonl)
 # run options: --config FILE  --min-trade USD  --fractional | --whole-shares  --sweep-to TICKER | --no-sweep
+#              --t5-funding proportional_overweight | sgov_first | full_rebalance   (January 2033 transfer run only)
 ```
 Tests: `/workspace/venvs/wharton-checker/bin/pytest -q recommend` (the repo's `pyproject.toml`
 only lists `tests/`, so pass the path). Python API: `recommend.pipeline.run_check(run_input)`.
 
 ## Settings (`config.py`, `recommend.toml`)
 Defaults: whole shares, **$100 minimum trade**, **sweep leftover cash into SGOV** in whole shares,
-ten calendar glide quarters from 2030-10-01 (used only to check Phase 3's quarter label). Precedence is CLI flag, then the TOML file (`--config`, default
+ten calendar glide quarters from 2030-10-01 (used only to check Phase 3's quarter label), and
+**`t5_funding = "proportional_overweight"`** for the January 2033 transfer (see T5 below). Precedence is CLI flag, then the TOML file (`--config`, default
 `recommend/recommend.toml`), then the defaults. The settings used are stored in each log entry.
 
 ## Input contract (`contract.py`, one `RunInput` per run, JSON or Python)
@@ -116,15 +118,44 @@ ten calendar glide quarters from 2030-10-01 (used only to check Phase 3's quarte
   minimum check, there's no sweep, and leftover cash stays as residual cash. `--sweep-to TICKER` nets
   into that ticker instead.
 - A held name missing from targets is sold.
-- **T5 (January 2033), current behavior, pending Claire's confirmation:** investable value = Section B
-  value − transfer. Phase 3's post-transfer target weights (fraction 26/27: SPMO 10.93 / QUAL 49.63 /
-  SGOV 33.89 / growth 5.56) are applied to
-  that remaining value and every line is traded to its target. **Phase 4 does not sell SGOV first.**
-  The transfer cash comes from whichever lines are above their post-transfer targets: in the fixture,
-  QUAL ≈ $22.0k, SGOV ≈ $16.5k (net: the rebalance would sell 170 SGOV and the $678.77 of leftover cash keeps 6
-  of them, so it sells 164), SPMO ≈ $2.4k and one ANET share. Phase 3's `plan_transfer`
-  (SGOV-first sale list) is passed through in the notes only. Weights in a T5 run are shown as % of
-  the post-transfer value.
+- **T5 (January 2033) transfer funding, setting `t5_funding`** (`recommend.toml`, `--t5-funding`;
+  code and full rules in `t5_funding.py`). Investable value = Section B value − transfer, and weights in
+  a T5 run are % of that post-transfer value. Phase 3's post-transfer targets (fraction 26/27: SPMO
+  10.93 / QUAL 49.63 / SGOV 33.89 / growth 5.56) define over- and underweight. Phase 3's `plan_transfer`
+  SGOV-first sale list stays in the notes for reference only. Every trade in a T5 run has the exact
+  text "Claire-approved deviation from PRD §T5" in its reason.
+  - **`proportional_overweight` (default; Claire-approved deviation from PRD §T5, Nov 29, 2026):**
+    - **What's sold:** the cash still needed (transfer − cash on hand) comes from every holding that is
+      overweight against the post-transfer targets. Each sale is sized in proportion to that
+      holding's dollar overweight. The overweights always add up to at least the cash needed, so before
+      rounding no holding is sold below target.
+    - **Rows:** `trade_kind = t5_funding`, labelled "Sell X (T5 funding)", driver `T5`.
+    - **Whole shares:** the sale is floored, then topped up one share at a time until the sales cover
+      the need. Top-ups go first to holdings that stay at or above target, then to the largest
+      remainder. The plan never overspends, and the overshoot is under one share.
+    - **Minimum:** a sale under $100 (before or after rounding) is dropped, smallest first. Its dollars
+      are re-spread over the others when their overweight still covers the need. Otherwise the sale is
+      kept and listed as forced (`forced_small`).
+    - **No buys:** underweight holdings aren't bought in the transfer run. The transfer only needs
+      cash and the overweights always cover it, so a buy is never required. Underweights wait for the
+      next rebalance run. The Jan 2033 run is also a quarter-end run, so the growth sleeve's top-up
+      waits a quarter.
+    - **Residual cash and sweep:** what the sales raise over the transfer stays as cash, but any whole
+      SGOV shares it could buy are netted into an SGOV sale. The row becomes `t5_funding+sweep`, and
+      fewer SGOV are sold, never fewer than the $100 minimum. The sweep never buys in this run.
+    - **Fixture result:** sell 398 QUAL $21,758.66, 169 SGOV $17,019.99 and 18 SPMO $2,232.00.
+      Residual cash is $60.65, under one SGOV share, so no sweep. ANET (≈$85 share), NWSA, FIG and
+      SCHL are overweight by a few dollars each, so they're dropped under the minimum and re-spread.
+      The growth sleeve is underweight and isn't touched.
+  - **`sgov_first`:** SGOV first, then the most overweight holding, then pro-rata across what is left,
+    the same order as Phase 3's `plan_transfer`. It is applied to today's holdings, after cash on hand.
+    The same rounding, minimum, no-buy and sweep rules apply, except top-ups don't try to keep SGOV at
+    target. Fixture: sell 407 SGOV, $40,988.97, residual $38.97.
+  - **`full_rebalance`:** the earlier Phase 4 behavior. Every line is traded to its post-transfer
+    target, and it would buy underweight lines where rounding and the minimum allow. In the fixture it
+    sells QUAL ≈ $22.0k, SGOV $16.5k (net: the rebalance would sell 170 and the $678.77 left over keeps
+    6), SPMO $2.4k and one ANET, and makes no buys: the sleeve's buys round to zero or fall under
+    $100. Reasons end with "T5 transfer run, full_rebalance setting …".
 - "No signal, no trade": trades only at a quarterly run or when a trigger changes state
   (`fired`/`released`), or as `rebalance_due` says. An `active` hold alone off-quarter makes no trades.
 - Sells are listed first, then buys, biggest first (a sweep-only row last). `--min-trade` skips small
@@ -155,7 +186,8 @@ approval, execution), `trades` (one row per trade), `events` (raw log).
 `report/INPUT_SCHEMA.md` layout. The default DIR is `recommend/phase4-export/`. It has one row per
 recommended trade, and a run with no trades is one row with blank trade fields. The columns are the
 5 required ones in schema order, then the recommended ones in schema order, then extras (`asof_date`,
-`run_id`, `trade_kind` (`rebalance`, `rebalance+sweep` or `sweep`, as above), `t6_glide_fraction`). Fractions are decimals; `t1_sp500_dd` is a positive drawdown; `t4_relpb_d12`
+`run_id`, `trade_kind` (`rebalance`, `rebalance+sweep`, `sweep`, or in the January 2033 transfer run
+`t5_funding` / `t5_funding+sweep`, as above), `t6_glide_fraction`). Fractions are decimals; `t1_sp500_dd` is a positive drawdown; `t4_relpb_d12`
 is a log change; `t2_mv_tilt` is a fraction; `t6_step` is the calendar quarter label like `2 of 10`; `t6_glide_fraction` is Phase 3's
 `glide_step.fraction` (e.g. 0.074074 = 2/27, blank if not given or T6 not started); `triggers_fired` lists the
 triggers in effect (fired or active), `;`-joined in PRD priority order, so released triggers are
@@ -226,7 +258,7 @@ and data give the same rows, and only `recorded_at` and the hashes differ.
     targets of every logged run against the research targets.
 
 ## Files
-`config.py` + `recommend.toml` settings · `history.py` historical replay · `contract.py` input contract, dates and guardrails · `trades.py` trade list · `reasons.py` reason and
+`config.py` + `recommend.toml` settings · `history.py` historical replay · `contract.py` input contract, dates and guardrails · `trades.py` trade list · `t5_funding.py` January 2033 transfer funding · `reasons.py` reason and
 not-fired text · `report.py` Markdown and Section 7 text · `decision_log.py` log, gate and CSV ·
 `adapters.py` Phase 1/2/3 glue · `pipeline.py` one-call run · `__main__.py` CLI ·
 `tests/` pytest, with `tests/fixtures/make_fixtures.py` to regenerate the JSON fixtures ·

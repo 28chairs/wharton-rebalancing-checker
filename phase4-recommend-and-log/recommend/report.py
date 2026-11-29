@@ -23,7 +23,15 @@ def fired_ids(run: RunInput) -> str:
     return ", ".join(ids) if ids else "none"
 
 
-_KIND_TAG = {"sweep": " (cash sweep)", "rebalance+sweep": " (net, incl. sweep)"}
+_KIND_TAG = {"sweep": " (cash sweep)", "rebalance+sweep": " (net, incl. sweep)",
+            "t5_funding": " (T5 funding)", "t5_funding+sweep": " (T5 funding, net of sweep)"}
+
+_T5_MODE_TEXT = {
+    "proportional_overweight": "raised by selling every overweight holding in proportion to its overweight "
+                               "(Claire-approved deviation from PRD §T5); no buys this run",
+    "sgov_first": "raised SGOV first, then the most overweight, then pro-rata (sgov_first setting); no buys this run",
+    "full_rebalance": "rest rebalanced to Phase 3 post-transfer targets (full_rebalance setting)",
+}
 
 
 def target_notes(n: dict) -> list[str]:
@@ -39,8 +47,10 @@ def target_notes(n: dict) -> list[str]:
         out.append("WEIGHT CHECK VIOLATIONS from Phase 3: " + "; ".join(map(str, chk.get("violations", []))))
     tr = n.get("t5_transfer")
     if isinstance(tr, dict):
-        out.append(f"T5 transfer plan: ${float(tr.get('transfer', 0)):,.2f} (shortfall "
-                   f"${float(tr.get('shortfall', 0)):,.2f}; fully funded: {tr.get('fully_funded')}).")
+        out.append(f"T5 transfer plan (Phase 3): ${float(tr.get('transfer', 0)):,.2f} (shortfall "
+                   f"${float(tr.get('shortfall', 0)):,.2f}; fully funded: {tr.get('fully_funded')}). Which "
+                   "holdings are sold is set by Phase 4's t5_funding setting (see the trades), not by "
+                   "Phase 3's SGOV-first sales list.")
     elif tr:
         out.append(f"T5 transfer: {tr}")
     extra = n.get("notes")
@@ -59,7 +69,7 @@ def render_text(run: RunInput, plan: TradePlan) -> str:
     lines.append(f"{'Trade':<28} {'From -> To weight':<20} {'Shares':>8} {'Amount':>14}    Reason")
     if plan.transfer_to_section_a:
         lines.append(f"{'Transfer B -> A':<28} {'':<20} {'':>8} {_money(plan.transfer_to_section_a):>14}    "
-                     f"T5: Jan 2033 one-time transfer; rest set to Phase 3 post-transfer targets")
+                     f"T5: Jan 2033 one-time transfer; {_T5_MODE_TEXT.get(plan.t5_funding, '')}")
     for t in plan.trades:
         label = f"{'Buy' if t.side == 'BUY' else 'Sell'} {t.ticker}" + _KIND_TAG.get(t.kind, "")
         wts = "%s -> %s" % fmt_w(t.from_weight, t.to_weight)
@@ -117,6 +127,15 @@ def render_markdown(run: RunInput, plan: TradePlan, run_id: str = "", status: st
             md.append(f"Cash sweep: {_money(plan.residual_before_sweep)} left after whole-share rounding adds "
                       f"{_shares(plan.sweep_shares)} {sw.ticker}, netted into the one {sw.ticker} trade "
                       f"({sw.side.lower()} {_shares(sw.shares)}), so {sw.ticker} is never both sold and bought.")
+        elif plan.t5_funding and plan.t5_funding != "full_rebalance":
+            sw5 = next((t for t in plan.trades if t.kind == "t5_funding+sweep"), None)
+            if sw5:
+                md.append(f"Cash sweep: the sales raise {_money(plan.residual_before_sweep)} more than the transfer "
+                          f"needs; {_shares(plan.sweep_shares)} fewer {sw5.ticker} are sold instead (no buys in "
+                          f"the transfer run).")
+            else:
+                md.append(f"Cash sweep: none in the transfer run (it never buys); the {_money(plan.residual_cash)} "
+                          f"raised over the transfer is whole-share rounding and stays as cash.")
         elif plan.sweep_note:
             md.append(f"Cash sweep: {plan.sweep_note}; the cash stays uninvested.")
         elif plan.sweep_to and plan.sweep_shares:
@@ -129,15 +148,32 @@ def render_markdown(run: RunInput, plan: TradePlan, run_id: str = "", status: st
             md.append(f"Kept although under the {_money(plan.min_trade_usd)} minimum, because the T5 transfer "
                       f"needs the cash: {', '.join(plan.forced_small)}.")
         md.append(f"Settings: {'fractional' if any(not float(t.shares).is_integer() for t in plan.trades) else 'whole'} "
-                  f"shares · minimum trade {_money(plan.min_trade_usd)} · sweep to {plan.sweep_to or 'off'}.")
+                  f"shares · minimum trade {_money(plan.min_trade_usd)} · sweep to {plan.sweep_to or 'off'}"
+                  + (f" · T5 funding {plan.t5_funding}." if plan.t5_funding else "."))
     else:
         md.append(plan.no_trade_reason or "No trades: holdings already at target after share rounding.")
     if plan.transfer_to_section_a:
         md.append("")
         md.append(f"**T5 transfer to Section A:** {_money(plan.transfer_to_section_a)} "
-                  "(January 2033 only; one-time transfer between separate books). Phase 3's "
-                  "post-transfer target weights above apply to the remaining Section B value of "
-                  f"{_money(plan.investable_value)}; Phase 4 does not separately sell SGOV first.")
+                  "(January 2033 only; one-time transfer between separate books). Weights are % of the "
+                  f"remaining Section B value of {_money(plan.investable_value)} (Phase 3's post-transfer targets).")
+        if plan.t5_funding == "proportional_overweight":
+            md.append("")
+            md.append("**Funding (`t5_funding = proportional_overweight`, Claire-approved deviation from PRD §T5):** "
+                      "the cash needed is raised by selling every holding that is overweight against those targets, "
+                      "each in proportion to its dollar overweight (whole shares, rounded so the sales cover the "
+                      "transfer; sales under the minimum are re-spread). Underweight holdings are not bought in "
+                      "this run; they wait for the next rebalance.")
+        elif plan.t5_funding == "sgov_first":
+            md.append("")
+            md.append("**Funding (`t5_funding = sgov_first`):** SGOV is sold first, then the most overweight "
+                      "holding, then pro-rata, as Phase 3's plan_transfer. The Claire-approved deviation from "
+                      "PRD §T5 makes proportional_overweight the default. No buys in this run.")
+        elif plan.t5_funding == "full_rebalance":
+            md.append("")
+            md.append("**Funding (`t5_funding = full_rebalance`):** the remaining value is rebalanced to Phase 3's "
+                      "post-transfer targets, which can buy underweight holdings. The Claire-approved deviation "
+                      "from PRD §T5 makes proportional_overweight the default.")
     if plan.skipped_small:
         md.append("")
         md.append(f"Skipped as below the {_money(plan.min_trade_usd)} minimum trade: "

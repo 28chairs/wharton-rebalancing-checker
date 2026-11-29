@@ -2,6 +2,7 @@
 
   run         --input run.json [--reports DIR] [--config recommend.toml] [--min-trade USD]
               [--fractional | --whole-shares] [--sweep-to TICKER | --no-sweep] [--dry-run]
+              [--t5-funding proportional_overweight|sgov_first|full_rebalance]   (Jan 2033 transfer only)
   approve     RUN_ID --approver "Name" [--reject] [--note ".."] [--t3-confirmed]
   execute     RUN_ID --by "Name" [--note ".."]          (refused unless a person approved)
   status      RUN_ID
@@ -48,6 +49,9 @@ def main(argv: list[str] | None = None) -> int:
     s2.add_argument("--sweep-to", default=None, help="sweep leftover cash into this ticker (default SGOV)")
     s2.add_argument("--no-sweep", action="store_true", help="leave leftover cash uninvested")
     r.add_argument("--dry-run", action="store_true", help="print report, don't write log or report file")
+    r.add_argument("--t5-funding", choices=["proportional_overweight", "sgov_first", "full_rebalance"], default=None,
+                   help="how the January 2033 T5 transfer is raised (default proportional_overweight, the "
+                        "Claire-approved deviation from PRD §T5; see t5_funding.py)")
 
     a = sub.add_parser("approve")
     a.add_argument("run_id")
@@ -98,7 +102,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "run":
             cfg = load_config(args.config).with_overrides(min_trade_usd=args.min_trade,
-                                                          fractional=args.fractional, sweep_to=args.sweep_to)
+                                                          fractional=args.fractional, sweep_to=args.sweep_to,
+                                                          t5_funding=args.t5_funding)
             if args.no_sweep:
                 cfg = replace(cfg, sweep_to=None)
             run = load_run_input(args.input, cfg)
