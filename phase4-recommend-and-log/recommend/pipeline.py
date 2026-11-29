@@ -15,8 +15,8 @@ CHECKER_DIR = Path(__file__).resolve().parent.parent
 DEFAULT_LOG = CHECKER_DIR / "log" / "decision_log.jsonl"
 DEFAULT_REPORT_DIR = CHECKER_DIR / "reports"
 # Phase 6 reads this with `generate_report.py --phase4 DIR` (report/INPUT_SCHEMA.md).
-# Note: a folder named "out" is rebuilt-output only; regenerate with `python -m recommend export-phase6`.
-DEFAULT_PHASE6_DIR = Path(__file__).resolve().parent / "out" / "phase4"
+# Durable export folder (not named "out", which is wiped when the box refreshes).
+DEFAULT_PHASE6_DIR = Path(__file__).resolve().parent / "phase4-export"
 
 
 @dataclass

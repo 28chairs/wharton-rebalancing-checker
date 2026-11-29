@@ -113,7 +113,7 @@ approval, execution), `trades` (one row per trade), `events` (raw log).
 
 ## Phase 6 export (`--phase4 DIR`)
 `python -m recommend export-phase6 [--out-dir DIR]` writes `DIR/decision_log.csv` in the
-`report/INPUT_SCHEMA.md` layout. The default DIR is `recommend/out/phase4/`. It has one row per
+`report/INPUT_SCHEMA.md` layout. The default DIR is `recommend/phase4-export/`. It has one row per
 recommended trade, and a run with no trades is one row with blank trade fields. The columns are the
 5 required ones in schema order, then the recommended ones in schema order, then extras (`asof_date`,
 `run_id`, `trade_kind`). Fractions are decimals; `t1_sp500_dd` is a positive drawdown; `t4_relpb_d12`
@@ -123,7 +123,7 @@ excluded. The file is rebuilt from the JSONL log on each export, so approval col
 approval events. The schema asks for nothing else in DIR. Because `out/` is treated as rebuildable
 output on this box, re-run the export if it's ever missing.
 
-The current file in `out/phase4/` was built from the 8 fixture runs
+The current file in `phase4-export/` was built from the 8 fixture runs
 (`examples/sample_decision_log.jsonl`, all pending). It's sample data, not live checker runs.
 
 ## Files

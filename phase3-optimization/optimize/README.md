@@ -17,7 +17,8 @@ Run the tests: `cd /workspace/wharton/checker && python3 -m pytest optimize/test
 | `mean_variance.py` | T2 two-asset SPMO/QUAL mean-variance tilt. It is logged only and capped at 10 points. |
 | `transfer.py` | T5: `reserve_required`, `path_value`, `project_reserve` (January watch, 2029–2032), `plan_transfer` (January 2033 only). |
 | `checks.py` | `check_weights`: weights sum to 100%, no negatives, no leverage, each sleeve name ≤ 3%. |
-| `tests/` | 113 tests; `test_optimize_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_optimize_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
+| `run_e2e.py` | End-to-end smoke run on real data: Phase 1 `store/` + `snapshots/latest/` → Nova's `evaluate` → `states_from_engine` → `build_targets` → `check_weights`. Run `python3 -m optimize.run_e2e`; it writes `optimize/e2e_run_<asof>.json`. |
+| `tests/` | 117 tests; `test_optimize_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_optimize_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
 
 ## Interface and ownership (coordinator decision, 2026-11-29)
 - **Phase 3 is the single source of Section B target weights.** Every target weight that Phase 4 turns into trades, and that Phase 5/6 report, comes from `build_targets` (plus `plan_transfer` for the T5 dollars). No other phase computes or adjusts target weights. Phase 2's `trigger_engine/resolver.py` only orders and labels fired triggers, and Phase 4's `targets_from_engine_resolution` fallback should not be used for real runs.
@@ -75,7 +76,14 @@ Phase 2 owns all detection and state tracking. If data is stale, Phase 2 must ca
 forward (PRD §6). This module applies the states it receives and never infers them.
 
 ## Output
-Phase 2 can also pass its `EngineResult` or `EngineState` directly. `states_from_engine` maps Phase 2's `as_of` / `last_as_of` to `asof_date` (an explicit `asof_date` must agree with it), takes an optional `run_date`, and maps the T1 stage
+Phase 2 can also pass its `EngineResult` or `EngineState` directly. **`states_from_engine(engine)` reads both dates from Phase 2**:
+- `asof_date` comes from `EngineState.asof_date`, falling back to `last_as_of` (or `EngineResult.asof_date` / `as_of`).
+- `run_date` comes from `EngineState.run_date` (or `EngineResult.run_date`). Nova's rule is the next NYSE trading day.
+- Keyword `asof_date=` / `run_date=` are used only when the state lacks the date, and must agree with it when both are present.
+- The 2nd positional `as_of` is **deprecated**. It means the data date, is only a fallback for `asof_date`, and emits a `DeprecationWarning`.
+- If no `run_date` is known, the trade date is `asof_date` + 1 day.
+
+It also maps the T3 cut `action`: `halve` uses the config cut, `exit` (a reviewer's choice that Phase 2 allows only when all 3 tests fail) cuts 100%, and `rereview` adds a note. It maps the T1 stage
 (normal/defensive/escalated → 0/1/2), T2/T4 `active`, and the T3 cuts: `confirmed` is applied,
 `pending` is reported but not cut, and `rejected` is ignored.
 
@@ -140,7 +148,20 @@ A/B before and after, `fully_funded`, and `uncovered`. It raises an error unless
 6. **T5 funding after SGOV:** the PRD only says "SGOV first". "Then the most overweight holding" comes from optimized-triggers.md, with overweight measured in dollars against the target at the post-transfer value B − T. Uninvested cash can be passed as a `CASH` holding: it has a 0% target, so it is used right after SGOV. Anything still needed after that is taken pro-rata (my default).
 7. **The 3% cap applies to sleeve names only.** ETFs are exempt, per PRD §8.
 
+## End-to-end run on real data (2026-11-29, 12:16 PT)
+`python3 -m optimize.run_e2e`: Phase 1 store (latest complete month 2026-10), Phase 1 model holdings from `snapshots/latest/holdings.csv` (dated 2026-11-27; Section A total $300,000), Nova's engine, then this module.
+- **Dates:** asof_date 2026-10-31, run_date 2026-11-02 (Nova's next trading day). Glide step 0 (the glide starts in Q4 2030).
+- **Triggers:**
+  - Nothing fired.
+  - T1 not fired: the S&P is 3.1% below its 52-week high and above its 10-month MA.
+  - T2 not fired: SPMO trailed in 2 of the last 3 months.
+  - T3 skipped as stale: Phase 1 gives no filing dates, so period ends are more than 120 days old.
+  - T4 skipped: the French tech price-to-book z-score is missing after the last French month.
+  - T5 and T6 not scheduled.
+- **Targets:** the PRD §2 base, SPMO 35 / QUAL 40 / growth 20 / SGOV 5, with the name weights unchanged. **The weight checks pass.**
+- An earlier run at about 12:13, before Nova added the T3 staleness rule, had T3 `pending_review` for NWSA and SHOP (2 of 3 failed). Phase 3 correctly did not cut them, because no person had confirmed them.
+
 ## Open items
-- **Phase 2 step label mismatch:** `trigger_engine/rules.py` `glide_progress(as_of)` uses the quarter of Phase 2's `as_of`, which is the data date. For a quarter-end data date it reports one step less than Phase 3: asof 2030-12-31 gives "1 of 10" there and 2/10 here. Phase 3 does not use Phase 2's step (weights come from here), but Phase 2's T6 reason text and logged values will disagree with the trade unless Nova keys `glide_progress` off `as_of + 1 day`.
-- **Phase 4 `run_date`:** `recommend/adapters.py` `triggers_from_engine` sets `run_date` from Phase 2's `as_of`, which is the data date. `build_run_input` should be given the real trade date via `run_date=` (e.g. `phase4_run_fields(result)["run_date"]`). Otherwise the January 2033 transfer gate there sees 2032-12-31 and refuses.
+- **Phase 2 T6 step label is off by one at quarter-ends.** `trigger_engine/rules.py` `glide_progress(asof_date)` uses the quarter that *contains* the data date, so it reports one step less than the quarter the trade happens in. For example, asof 2030-12-31 gives 1 there and 2 here; asof 2032-12-31 gives 9 there and 10 here. Month-end runs inside a quarter agree (asof 2031-01-31 gives 2 in both). Nova's README says it matches `optimize.targets.glide_step`, but that function takes the **trade** date. The fix is `glide_progress(run_date)`, or `asof_date` + 1 day, equal to `optimize.glide_step_for_asof`. Weights are unaffected because they come from here; only Phase 2's T6 reason text and logged step differ.
+- **`tests/test_state.py:52`** (Nova's) still calls `states_from_engine(state, date)` positionally and triggers the deprecation warning. It still works.
 - For Phase 5: decide whether to run with `{"equity_adjustment_mode": "backtest", "t6_convention": "backtest"}` to match the research engine.
