@@ -1,0 +1,28 @@
+{
+ "adapter": "module:research_as_phase4.py",
+ "when": "2026-11-29T12:02:35",
+ "groups": [
+  "full_period",
+  "oos_etf_2015",
+  "episodes",
+  "episode_data",
+  "rolling_5y",
+  "t5_mc"
+ ],
+ "timing_s": {
+  "full_period": 0.9,
+  "oos_etf_2015": 0.1,
+  "episodes": 0.2,
+  "episode_data": 0.0,
+  "rolling_5y": 44.0,
+  "t5_mc": 11.4
+ },
+ "inputs": "research_snapshot/data.py build_long()",
+ "primary_pass": 74,
+ "primary_total": 74,
+ "all_pass": 432,
+ "all_total": 432,
+ "drift": [],
+ "notes": [],
+ "verdict": "PASS"
+}

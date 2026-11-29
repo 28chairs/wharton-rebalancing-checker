@@ -1,0 +1,42 @@
+{
+ "note": "Byte-for-byte copy of /workspace/wharton/backtest/*.py taken for Phase 5 validation; research originals are never modified. Data is read in place from /workspace/wharton/data (read-only).",
+ "code": {
+  "chart.py": "a90a4a5a0399659ab67fe44d6e27bdc61d32113b3dfa1d4bd123cbc5b251eb13",
+  "configs.py": "030e554332cf2ee132f34993a86ea9069d00e8c02e0875158afdd4b0e0441f50",
+  "daily_ep.py": "a8eb58592fec1f233f027fc2ee1cc0fb119c67a0747261a739a1cb1301eb3522",
+  "data.py": "542fe8da881d855ea5d17916ebe0ea30710dd70c2726342d61c656be85b29296",
+  "engine.py": "91f2c2fab17e100628d262c729fbd5bb2fff9f3ceac3c6847c73021f3128ba8b",
+  "load.py": "9329f8531ffb01ee7427dd69b82ba9671308b1c09cd2018a3571c2f0e4ae011c",
+  "mc_t5.py": "1372f99981acd607cbec259c19251ac922f8de3ac581b559d5a706682f71e141",
+  "quick.py": "0f1b9f78820da67b499980fcc35a8b7d51f7dfa162752737c6f87403128fb5d8",
+  "research.py": "8dfab32b3db93b9f32f2d1bcfbd4326298d4f346274dab8293a6028bd58907ad",
+  "results1.py": "0db2e58a084b4ccbec8d8e009e97db451f5a2d315233fd9f365a35e45e2cd324",
+  "results2.py": "c0e660941cd6dec3d02726ff6b3c01b661fdaabd950c866216f0c3498726d2a0",
+  "results3.py": "3a3b3ae12a19b167ec59e86cd88d243bd3b71e9148fab4a4381355d133fea118",
+  "sweep.py": "2f278b857f747ff00893c9acf3cc983a1fedefad863d77819f6b449daacfbaf8",
+  "sweep2.py": "a588d3120dcb9e485ce5e6904aade59c23fa7672001e7ad84a3a04f8095db0d8",
+  "t1tiers.py": "964cfa59fc56945fb77b933303e5eb595959cdc901e3dafbda53f1a9561002e4",
+  "t3snap.py": "6a23e28e3c8d3deef71ff2f69e93fa8fe5c1d32fab5c94ac5f719e39be07ba76",
+  "t3snap2.py": "8c16a10a8dda796c26135943ce26fb62a4a27fbe074a8f81451d1c7d523ff86c"
+ },
+ "data": {
+  "12_Industry_Portfolios.csv": "9bda99d2afbb48f5569670da5dc3f9ce5ae2661be4bd030effee91fff3976b6c",
+  "6_Portfolios_ME_OP_2x3.csv": "dec4482f39c368e2fd708da4056d8b6907d369abdd35836cddb2e4123c22fd27",
+  "6_Portfolios_ME_Prior_12_2.csv": "f6ee1b336292c5967f02a509a299e833f1046196eb4b19410c3e5090a90e86b0",
+  "F-F_Momentum_Factor.csv": "81ff7cab5517159daa5a66c83fd90d4076a0864be2d5fef179719c0f9049a8cb",
+  "F-F_Research_Data_Factors.csv": "a3894d74d553cab812eabbe706bdbf443c97eb20b24b05e3e5f3ce47e46b90bb",
+  "ie_data.xls": "59532175bd1b95cee294de96fe05856cfb109663e235b5c2e5a496b258ba00c3",
+  "yf_close.csv": "12c3f0ddf4be5a053bfc9bef0dd8901b7340ee28bcfc17ab6d904695eeb27d2e"
+ },
+ "research_csv": {
+  "research_episodes.csv": "2ef0f80023fdc21bb3aa7498afe4d8d3d3212a0ac1a7cb57331cecdaeddad8b9",
+  "results_episodes.csv": "77f1fff3c6ba91966f6b4d76f24cf5624c15a2665e81588a461ba30e119e652a",
+  "results_etf_era.csv": "c23f68ad6eda5012141eb70caca5582e2fbb3dc9a63760ddb1ed9efb06b6ea16",
+  "results_glide.csv": "71a3c8c5315c0d4afd88175d9d37325e441b65306269cf4f17206dd263c488c3",
+  "results_main.csv": "3e7ee330636ff8736acb30f0ea46e456a1f62f1c423e53754b7d5c4eb090e1dd",
+  "results_t5_mc.csv": "abc92058370b37661b627a0c3c34fc46c90cc08e84bd94fe5f123f21ca37c2c5",
+  "sweep_results.csv": "0eb70cb6cece8adc30aad546b4083554ea86205f5f7a14d4e843fcbcf0f79527",
+  "sweep_t1def.csv": "2aa5a1361fd06c6ac94e7e097a3afb740272b340e4a044c8221fc23753026acd",
+  "t3_snapshot.csv": "ca3656d2d239a8309830d6ce1beccd8e7d4a2c94a248ea19cf0161d18784aef5"
+ }
+}
