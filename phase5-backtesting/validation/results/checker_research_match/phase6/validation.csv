@@ -22,6 +22,6 @@ T4,oos_2000_2026.t4_optimized.Sharpe,0.59,0.5876287682899215,True,0.005,optimize
 T4,episode_trades.edotcom.t4_on,1999-01,1999-01,True,0.0,trigger-market-research.md:47,checker_research_match
 T5,t5_mc.historical.y0.02.transfer_2033.P_funded_with_B,0.9420000000000001,0.9424,True,0.0005,optimized-triggers.md:142,checker_research_match
 T5,t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B,0.887,0.8866,True,0.0005,optimized-triggers.md:146,checker_research_match
-T6,rolling_5y.optimized.end_10-50-5-35.start_33.Median,260800.0,260990.54267426906,False,50.0,optimized-triggers.md:127,checker_research_match
-T6,rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR,0.244,0.247453339227385,False,0.0005,optimized-triggers.md:127,checker_research_match
-T6,rolling_5y.optimized.end_10-50-5-35.start_33.P5,176300.0,176240.9278898257,False,50.0,optimized-triggers.md:127,checker_research_match
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.Median,260800.0,260812.8059706383,True,50.0,optimized-triggers.md:127,checker_research_match
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR,0.244,0.24363571209834256,True,0.0005,optimized-triggers.md:127,checker_research_match
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.P5,176300.0,176307.1995687281,True,50.0,optimized-triggers.md:127,checker_research_match

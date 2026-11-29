@@ -2,3 +2,27 @@
 [oos_etf_2015] 0.3s
 [episodes] 1.5s
 [episode_data] 0.0s
+[rolling_5y] 220.8s
+[t5_mc] 208.4s
+status                     N/A  PASS
+group          acceptance           
+episode_data   secondary     0    27
+episode_trades primary       0     6
+               secondary     0    10
+episodes       primary       4    12
+               secondary     3    12
+full_period    primary       3     6
+               secondary    29    34
+full_period_is primary       3     6
+               secondary    29    34
+headline_1996  primary       3     6
+oos_2000_2026  primary       3     6
+               secondary    29    34
+oos_etf_2015   primary       3     6
+               secondary    11    22
+prd_acceptance primary       0     6
+rolling_5y     primary       0     8
+               secondary     0    49
+t5_mc          primary       0     2
+               secondary     0    35
+{"verdict": "PASS", "primary_pass": 64, "primary_total": 64, "all_pass": 321, "all_total": 321, "drift": [], "notes": ["policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original"]}

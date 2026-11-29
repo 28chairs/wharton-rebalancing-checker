@@ -1,0 +1,21 @@
+{
+ "adapter": "checker_shipped",
+ "when": "2026-11-29T12:42:36",
+ "groups": [
+  "rolling_5y"
+ ],
+ "timing_s": {
+  "rolling_5y": 224.7
+ },
+ "inputs": "research_snapshot/data.py build_long()",
+ "code_hash": "5f0614b8c06e",
+ "primary_pass": 2,
+ "primary_total": 8,
+ "all_pass": 28,
+ "all_total": 57,
+ "drift": [],
+ "notes": [
+  "policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original"
+ ],
+ "verdict": "FAIL"
+}

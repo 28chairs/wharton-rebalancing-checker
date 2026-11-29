@@ -1,34 +1,34 @@
 # Phase 5 validation — checker_shipped
 
-Run 2026-11-29T12:35:05 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: b8fa74b574c9.
-**Verdict: FAIL** — primary 58/64, all 286/321 within rounding.
+Run 2026-11-29T12:46:09 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: 5f0614b8c06e.
+**Verdict: PASS** — primary 64/64, all 321/321 within rounding.
 Research drift vs snapshot manifest: none.
 
 - Note: policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original
 
 ## Counts
 
-| group | acceptance | FAIL | N/A | PASS |
-|---|---|---|---|---|
-| episode_data | secondary | 0 | 0 | 27 |
-| episode_trades | primary | 0 | 0 | 6 |
-| episode_trades | secondary | 0 | 0 | 10 |
-| episodes | primary | 0 | 4 | 12 |
-| episodes | secondary | 0 | 3 | 12 |
-| full_period | primary | 0 | 3 | 6 |
-| full_period | secondary | 0 | 29 | 34 |
-| full_period_is | primary | 0 | 3 | 6 |
-| full_period_is | secondary | 0 | 29 | 34 |
-| headline_1996 | primary | 0 | 3 | 6 |
-| oos_2000_2026 | primary | 0 | 3 | 6 |
-| oos_2000_2026 | secondary | 0 | 29 | 34 |
-| oos_etf_2015 | primary | 0 | 3 | 6 |
-| oos_etf_2015 | secondary | 0 | 11 | 22 |
-| prd_acceptance | primary | 0 | 0 | 6 |
-| rolling_5y | primary | 6 | 0 | 2 |
-| rolling_5y | secondary | 29 | 0 | 20 |
-| t5_mc | primary | 0 | 0 | 2 |
-| t5_mc | secondary | 0 | 0 | 35 |
+| group | acceptance | N/A | PASS |
+|---|---|---|---|
+| episode_data | secondary | 0 | 27 |
+| episode_trades | primary | 0 | 6 |
+| episode_trades | secondary | 0 | 10 |
+| episodes | primary | 4 | 12 |
+| episodes | secondary | 3 | 12 |
+| full_period | primary | 3 | 6 |
+| full_period | secondary | 29 | 34 |
+| full_period_is | primary | 3 | 6 |
+| full_period_is | secondary | 29 | 34 |
+| headline_1996 | primary | 3 | 6 |
+| oos_2000_2026 | primary | 3 | 6 |
+| oos_2000_2026 | secondary | 29 | 34 |
+| oos_etf_2015 | primary | 3 | 6 |
+| oos_etf_2015 | secondary | 11 | 22 |
+| prd_acceptance | primary | 0 | 6 |
+| rolling_5y | primary | 0 | 8 |
+| rolling_5y | secondary | 0 | 49 |
+| t5_mc | primary | 0 | 2 |
+| t5_mc | secondary | 0 | 35 |
 
 ## Primary targets
 
@@ -85,13 +85,13 @@ Research drift vs snapshot manifest: none.
 | oos_etf_2015.etf_qqq.optimized.CAGR | 0.1480 | 0.1476 | PASS | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.Sharpe | 0.9200 | 0.9247 | PASS | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.MaxDD | -0.2120 | -0.2119 | PASS | optimized-triggers.md:111 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,241 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 260,991 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 266,667 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.P95 | 407,600 | 408,710 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,307 | PASS | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 260,813 | PASS | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 266,145 | PASS | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.P95 | 407,600 | 407,570 | PASS | optimized-triggers.md:127 |
 | rolling_5y.optimized.end_10-50-5-35.start_33.P_loss | 0.0040 | 0.0044 | PASS | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_P5 | -0.0830 | -0.0838 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR | 0.2440 | 0.2475 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_P5 | -0.0830 | -0.0830 | PASS | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR | 0.2440 | 0.2436 | PASS | optimized-triggers.md:127 |
 | rolling_5y.n_windows | 675 | 675 | PASS | optimized-triggers.md:118 |
 | t5_mc.historical.y0.02.transfer_2033.P_funded_with_B | 0.9420 | 0.9424 | PASS | optimized-triggers.md:142 |
 | t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B | 0.8870 | 0.8866 | PASS | optimized-triggers.md:146 |
@@ -120,36 +120,6 @@ Research drift vs snapshot manifest: none.
 
 ## Secondary targets not passing
 
-| id | target | reproduced | diff | source |
-|---|---|---|---|---|
-| rolling_5y.baseline.end_15-55-10-20.start_36.P5 | 152,400 | 152,481 | 80.9240 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.Mean | 272,000 | 272,299 | 299 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.P95 | 425,200 | 425,468 | 268 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_P5 | -0.1750 | -0.1797 | -0.0047 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_IQR | 0.2980 | 0.3055 | 0.0075 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.P5 | 153,400 | 153,608 | 208 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.Median | 272,200 | 272,668 | 468 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.Mean | 268,200 | 268,783 | 583 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.P95 | 415,200 | 415,400 | 200 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_P5 | -0.1600 | -0.1630 | -0.0030 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_IQR | 0.2640 | 0.2691 | 0.0051 | optimized-triggers.md:124 |
-| rolling_5y.optimized.end_none.start_none.Median | 261,200 | 261,312 | 112 | optimized-triggers.md:125 |
-| rolling_5y.optimized.end_none.start_none.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:125 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P5 | 175,900 | 176,046 | 146 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.Median | 260,700 | 260,862 | 162 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.Mean | 269,600 | 269,939 | 339 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P95 | 421,400 | 422,695 | 1,295 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Median | 258,400 | 258,573 | 173 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Mean | 263,700 | 264,192 | 492 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P95 | 399,100 | 400,458 | 1,358 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P_loss | 0.0070 | 0.0059 | -0.0011 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_IQR | 0.2280 | 0.2303 | 0.0023 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Median | 261,200 | 261,554 | 354 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Mean | 271,100 | 271,291 | 191 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P95 | 427,100 | 426,388 | -712 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_P5 | -0.0850 | -0.0857 | -0.0007 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_IQR | 0.2840 | 0.2847 | 0.0007 | optimized-triggers.md:129 |
+None.
 
-Max |reproduced − research CSV| over 263 numeric targets: 1.32e+03.
+Max |reproduced − research CSV| over 263 numeric targets: 0.446.

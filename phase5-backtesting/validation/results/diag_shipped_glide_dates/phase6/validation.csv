@@ -1,0 +1,4 @@
+trigger,metric,research_value,checker_value,pass,tolerance,source,adapter
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.Median,260800.0,260990.54267426906,False,50.0,optimized-triggers.md:127,checker_shipped
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR,0.244,0.247453339227385,False,0.0005,optimized-triggers.md:127,checker_shipped
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.P5,176300.0,176240.9278898257,False,50.0,optimized-triggers.md:127,checker_shipped

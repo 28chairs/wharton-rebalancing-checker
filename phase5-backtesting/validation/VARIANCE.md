@@ -2,7 +2,7 @@
 
 Run date: Nov 29, 2026 (PT). Targets: `reference_targets.json`, 441 values (83 primary), each quote-checked against
 `optimized-triggers.md`, `trigger-market-research.md` and PRD v3. Checker code under test: snapshot
-`impl_snapshots/checker-20261129-1212-35f0d766` (the live `/workspace/wharton/checker` was changing during the run).
+`impl_snapshots/checker-20261129-1236-f1f30695` (re-run 12:36–12:48 PT after Phase 3 made `glide_mode=research_monthly` the default) (the live `/workspace/wharton/checker` was changing during the run).
 
 ## 1. Research engine vs research documents: no variance
 `python3 run_validation.py` passes **441/441** (83/83 primary). The largest gap from the research CSVs is 9e-10, except the T5
@@ -27,41 +27,36 @@ Doc-reading conventions I applied (wording, not numbers):
 Phase 1 `signals_monthly.csv` matches the research signals (DD, SMA10, T4 z, T4 12-month change) to within 5e-7 in every month
 from 1965 to 2026, with no missing-value mismatches. The trigger state paths are identical.
 
-| profile | primary pass | where it differs |
-|---|---|---|
-| `research_match` (T2 strict, `equity_adjustment_mode=backtest`, `t6_convention=backtest`) | 59/64 | **T6 glide only** (rolling windows, T5 MC dollar figures). Every headline, full, IS, OOS, ETF, episode and trade-date target matches exactly. |
-| `shipped` (thresholds.toml as checked in: `prd_literal`, `ten_step`) | 52/64 | T2 ordering (`prd_literal`) + T6 glide |
+| profile | primary pass | all targets | where it differs |
+|---|---|---|---|
+| `shipped` (thresholds.toml + optimize defaults as checked in: `equity_adjustment_mode=backtest`, `glide_mode=research_monthly`, T2 strict, T4 ln(1.25)) | **64/64** | 321/321 | nothing |
+| `research_match` (same options forced explicitly) | **64/64** | 321/321 | nothing; values identical to `shipped` |
 
-### Root cause A: `equity_adjustment_mode = "prd_literal"` (shipped default)
-The PRD §5 literal order applies T1 first and then shifts T2's 10 points, so the shift is a full 10 points of the portfolio even
-when T1 has cut equities to 50–65%. The research applies T2 first and then T1 scales everything, so the shift shrinks to
-10 × (1 − SGOV)/0.95. I confirmed this is the only non-glide cause: shipped + `backtest` order reproduces research_match exactly,
-and the inclusive-vs-strict T2 shortfall setting changes nothing.
-Effect: headline 1996 Sharpe 0.7798 vs 0.7793 (both round to 0.78, so the headline passes). Failures:
-- OOS Sharpe 0.6853 → 0.69 (target 0.68).
-- ETF CAGR 14.75% (target 14.8%).
-- GFC −28.26% (target −28.4%), 2009 +33.91%, COVID +18.26% / worst −13.37%, 2022 −19.36%.
-**Decision needed (Roy / Phase 3 owner + Claire):** either ship `backtest` order (the numbers then match the report), or keep
-`prd_literal` and quote those episode figures from the checker, not the research.
+(Original-set targets are N/A for the checker: 120 of the 441.) Previous run (12:12 snapshot): shipped 52/64, research_match 59/64.
 
-### Root cause B: T6 glide granularity (both profiles)
-The research glide is **monthly linear**: a = (m − 33)/27, used at each quarter-end rebalance (m = 35, 38, …). The MC
-rebalances Section B monthly to it. Phase 3 steps by **calendar quarter**:
-- `ten_step`: 2030Q4 = 1/10 … 2033Q1 = 10/10.
-- `backtest`: a = k/9 at quarter *starts*. The research engine rebalances at quarter *ends*, two months later on the monthly
-  line, so even the `backtest` convention lags the research weights.
+### Resolved: root cause A (T2/T1 ordering)
+`equity_adjustment_mode` now defaults to `backtest` (T2 first, then T1 scales), so OOS Sharpe 0.68, ETF CAGR 14.8%, GFC −28.4%,
+2009, COVID and 2022 all match. Headline 1996: 12.40% / 0.7793 / −30.74% (identical to the research engine).
 
-Effect on the primary rolling row (optimized, 10/50/5/35, start Q4 2030; target P5 / Median / P95 / IQR):
-- target: $176.3k / $260.8k / $407.6k / 0.244
-- research_match: 176.3 / 260.85 / 409.9 / 0.249
-- shipped: 176.3 / 260.1 / 406.8 / 0.241
+### Resolved: root cause B (T6 glide granularity), with one harness convention
+Phase 3 `research_monthly` (a = clip((m−33)/27, 0, 1)) reproduces the research glide exactly:
+- T5 MC (uses `optimize.research_fraction(m)` → `glide_weights_at` for each MC month): 37/37 pass; P(funded) 94.24% (target 94.2%),
+  cautious 88.66% (target 88.7%).
+- Rolling 5-year windows (10/50/5/35, start Q4 2030): P5 $176.31k / Median $260.81k / IQR 0.2436 (targets $176.3k / $260.8k / 0.244).
 
-T5 P(funded) is 94.26% under shipped (target 94.2%, fails by 0.01 pt) and 94.25% under research_match (passes). The cautious
-case is 88.67% (passes in both).
-None of this changes a conclusion in the report: P(loss) is 0.4% in all three, the IQR still narrows versus no glide, and
-P(funded) stays at 94–95% (89% in the cautious case). But the exact §3d / §3e figures are not reproduced.
-**Options:** (a) add a Phase 3 convention that uses the research's monthly a = (m−33)/27 at each rebalance month; or (b) keep
-quarterly steps and re-quote §3d / §3e from the checker (`results/checker_shipped/phase6/glide.csv`, `t5_mc.csv`).
+**Convention used for rolling windows:** the adapter passes `t6_fraction = research_fraction(k)` for window month k. Reason: the
+research windows start in every calendar month (675 windows), but glide(i) is applied at the window's *real* quarter-ends. Phase 3's
+date rule (`asof_date` → latest quarter-end ≤ data month, counted from Jan 2028) is calendar-anchored, which is correct live
+(the competition starts in January), but in a window starting e.g. Feb 1968 the fake 2028 calendar puts quarter-ends one month off.
+Diagnostic run with Phase 3 dates instead (`CHECKER_GLIDE_SOURCE=dates`, `results/diag_shipped_glide_dates/`): 6 primary rolling fails
+(P5 $176.24k, Median $260.99k, Mean $266.66k, P95 $408.71k, seg P5 −8.38%, IQR 0.2475). This is a backtest-windowing artifact,
+not a checker defect: for windows starting Jan/Apr/Jul/Oct the two give the same weights.
+
+### New adapter convention: T2 warm-up at run start
+The research engine restarts the T2 streak counters at the first month of each run; Phase 2 sees a 3-month momentum window that
+reaches back before the run. The adapter now passes only in-run months (no T2 input until month 3 of a run). Without it, 66 of 675
+no-glide windows differ (e.g. Feb 1968 starts with T2 on) and two secondary rolling targets fail (Median $261.31k vs $261.2k,
+P(loss) 0.30% vs 0.4%). This matters only for backtest windows; a live run has full history.
 
 ### Adapter conventions (documented, not variances)
 - Fresh-start month: the research never rebalances off-cycle in the first month of a run (it has no prior state). The checker
@@ -96,6 +91,7 @@ choice. The checker's Phase 2 already uses the "simple 25%" rule, which is equiv
 - Dot-com T1 re-entry month: not stated in the docs.
 - Original-set 1987 / 2022 returns: not stated in the docs.
 - The −3%/yr, 2.5%-yield MC row: in the CSV only.
-- Phase 4 (`recommend/`) produces per-run trade lists and a decision log; no historical decision log or `phase4_out/` exists
-  yet. Phase 4 does not change target weights, so the backtest numbers are determined by Phases 1–3, which are what the
+- Phase 4: `checker/recommend/phase4-export/decision_log.csv` is SAMPLE FIXTURES (80 rows, 8 runs dated 2029-04-02 to 2033-01-03,
+  all `pending`, `executed=False`). Its columns match INPUT_SCHEMA.md (all 5 required + all recommended present). It is per-trade
+  rows (only traded tickers), so it cannot be turned into monthly target vectors for replay; there is no historical decision log. Phase 4 does not change target weights, so the backtest numbers are determined by Phases 1–3, which are what the
   checker adapter exercises.
