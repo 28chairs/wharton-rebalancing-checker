@@ -48,9 +48,14 @@ monthly_triggers_require_month_end = true
 # DECISION (2026-11-29): limits below. Ages are measured against the run's
 # asof_date (the data month-end). Data dated after asof_date is always stale.
 prices_max_trading_days = 5              # T1 market data and T5 holdings: stale if > 5 NYSE trading days old
-fundamentals_max_days_after_filing = 120 # T3, per name: stale if > 120 calendar days after the period's filing
-# Phase 1 data has no filing date yet. "use_period_end" measures from the fiscal
-# period end instead (stricter, never treats unknown data as fresh); "skip" skips the name.
+# T3, per name, calendar days from the SEC filing date (t3_inputs.csv filing_date,
+# DATA_FORMATS v1.3) to asof_date. DECISION (2026-11-29): split by basis.
+fundamentals_annual_max_days_after_filing = 455     # annual 10-K / 20-F rows: 365 + 90 (next annual report plus a 90-day grace)
+fundamentals_quarterly_max_days_after_filing = 120  # quarterly early-warning rows
+# (The single key fundamentals_max_days_after_filing is retired; config.py rejects it.)
+# Rows with a blank filing_date: "use_period_end" measures from the fiscal period
+# end instead and logs the fallback (stricter, never treats unknown data as fresh);
+# "skip" skips the name.
 fundamentals_missing_filing_date = "use_period_end"
 french_max_months_behind = 2             # T4: stale if the French month is > 2 months before asof_date's month
 
@@ -156,14 +161,16 @@ SGOV = 0.35
 # PRD Section 5 priority order (first = highest); Phase 2 uses it only to order
 # its "fired" list.
 priority = ["T5", "T6", "T1", "T4", "T2", "T3"]
-# OPEN (Phase 3 decision, not Phase 2's): PRD Section 5 says T4, T2 and T3 "adjust the equity
+# DECISION (Phase 3, 2026-11-29): "backtest", matching engine.py run() lines 71-85
+# (T4 and T2 adjust the mix first, then T1 scales equities). Phase 3 defaults to it;
+# trigger_engine only validates the value. Background: PRD Section 5 says T4, T2 and T3 "adjust the equity
 # weights that remain after Triggers 6 and 1 are applied". Taken literally
 # ("prd_literal"), T2 shifts 10 absolute points of Section B AFTER T1 has scaled
 # equities down. The research backtest and optimized-triggers.md conflict rule 2
 # ("QUAL can reach 60% before Trigger 1 scales equities down") apply T4/T2 to the
 # base mix FIRST and then let T1 scale ("backtest"). T4 and T3 give the same
-# answer either way; only T2 differs. Default follows the PRD wording.
-equity_adjustment_mode = "prd_literal"
+# answer either way; only T2 differs.
+equity_adjustment_mode = "backtest"
 
 [numerics]
 # Technical tolerance for float comparisons at exact thresholds (not a PRD value).

@@ -78,3 +78,25 @@ def test_real_cached_tsm_20f():
     s, _ = sec.submissions(1046179, live=False)
     m = sec.match_filing(s, "2025-12-31", "A")
     assert m["form"] == "20-F" and m["source"] == "sec_edgar" and m["date"] > "2025-12-31"
+
+
+def test_ipo_prospectus_fallback():
+    """Fiscal year before the IPO: no 10-K ever covered it -> earliest S-1 after the period end (fixture data)."""
+    s = pd.DataFrame({"form": ["10-K", "424B4", "S-1/A", "S-1", "DRS"],
+                      "filingDate": pd.to_datetime(["2026-02-18", "2025-07-31", "2025-07-21", "2025-07-01", "2025-04-15"]),
+                      "reportDate": pd.to_datetime(["2025-12-31", None, None, None, None]),
+                      "accessionNumber": list("abcde"), "primaryDocument": list("abcde"), "size": [1] * 5})
+    m = sec.match_filing(s, "2024-12-31", "A")
+    assert (m["date"], m["form"], m["source"]) == ("2025-07-01", "S-1", "sec_edgar_ipo_prospectus")
+    assert "2025-07-31" in m["note"]                                   # mentions the final 424B4
+    assert sec.match_filing(s, "2025-12-31", "A")["source"] == "sec_edgar"   # normal 10-K still wins
+    assert sec.match_filing(s, "2022-12-31", "A")["date"] is None        # S-1 > 456 days later: never stretch
+    s2 = s.copy(); s2.loc[0, ["filingDate", "reportDate"]] = [pd.Timestamp("2025-03-01"), pd.Timestamp("2024-12-30")]
+    assert sec.match_filing(s2, "2024-12-31", "A")["form"] == "10-K"     # a matching 10-K beats the prospectus
+
+
+@pytest.mark.skipif(not (config.STORE / "sec" / "CIK0001579878.json").exists(), reason="no cached FIG submissions")
+def test_real_cached_fig_fy2024():
+    s, _ = sec.submissions(1579878, live=False)
+    m = sec.match_filing(s, "2024-12-31", "A")
+    assert m["source"] == "sec_edgar_ipo_prospectus" and m["form"] == "S-1" and m["date"] > "2024-12-31"

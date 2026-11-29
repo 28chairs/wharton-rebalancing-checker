@@ -128,19 +128,35 @@ def stale_french(data_date: Optional[dt.date], as_of: dt.date, cfg: Config) -> O
     return None
 
 
-def stale_fundamentals(f: FundamentalsInput, as_of: dt.date, cfg: Config) -> Optional[str]:
-    """T3 per name: stale if more than N days after the period's filing date."""
+def fundamentals_limit(f: FundamentalsInput, cfg: Config) -> int:
     st = cfg.staleness
-    ref, basis = f.filing_date, "filing date"
+    return (st.fundamentals_annual_max_days_after_filing if f.basis == "annual"
+            else st.fundamentals_quarterly_max_days_after_filing)
+
+
+def filing_fallback_note(f: FundamentalsInput, cfg: Config) -> Optional[str]:
+    """Logged when a row has no filing date and the period end is used instead."""
+    if f.filing_date is None and f.period_end is not None and \
+            cfg.staleness.fundamentals_missing_filing_date == "use_period_end":
+        return f"filing_date missing ({f.basis}); staleness measured from period end {f.period_end}"
+    return None
+
+
+def stale_fundamentals(f: FundamentalsInput, as_of: dt.date, cfg: Config) -> Optional[str]:
+    """T3 per row: stale if more than N days after the period's SEC filing date
+    (N = annual or quarterly limit by basis). Blank filing date -> period end (logged) or skip."""
+    st = cfg.staleness
+    lim = fundamentals_limit(f, cfg)
+    ref, basis = f.filing_date, "filing date" + (f" ({f.filing_form})" if f.filing_form else "")
     if ref is None:
         if st.fundamentals_missing_filing_date == "skip" or f.period_end is None:
             return "filing date missing, so freshness cannot be checked"
-        ref, basis = f.period_end, "period end (filing date not supplied)"
+        ref, basis = f.period_end, "period end (filing date missing)"
     if ref > as_of:
         return f"{basis} {ref} is after the as-of date {as_of}"
     age = (as_of - ref).days
-    if age > st.fundamentals_max_days_after_filing:
-        return f"{age} days since {basis} {ref} (limit {st.fundamentals_max_days_after_filing})"
+    if age > lim:
+        return f"{age} days since {basis} {ref} (limit {lim} for {f.basis} rows)"
     return None
 
 
@@ -377,6 +393,7 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
     cleared = dict(prior.cleared)
     per_name: Dict[str, dict] = {}
     notes, not_evaluable_log, stale_log, early = [], [], [], {}
+    fallback_log, early_stale = [], []
     newly_fired, held_below, cleared_now = [], [], []
     iso = as_of.isoformat()
     quarter_end = is_quarter_end(as_of, cfg)
@@ -389,10 +406,15 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
             notes.append(f"{name} {f.basis} figures passed as annual input; treated as early warning only")
             quarterly = {**(quarterly or {}), name: f}
             continue
+        fb = filing_fallback_note(f, cfg)
+        if fb:
+            fallback_log.append(f"{name}: {fb}")
         st = stale_fundamentals(f, as_of, cfg)
         if st:
             stale_log.append(f"{name}: {st}")
-            per_name[name] = {"outcome": "skipped_stale", "why": st}
+            not_evaluable_log += [f"{name} {t}: stale annual row ({st})" for t in ("eps", "roe", "debt_ebitda")]
+            per_name[name] = {"outcome": "not_evaluable_stale", "why": st, "evaluable": 0,
+                              "tests": {"eps": None, "roe": None, "debt_ebitda": None}}
             continue
         info = _t3_name_info(f, cfg)
         not_evaluable_log += [f"{name} {x['test']}: {x['why']}" for x in info["not_evaluable"]]
@@ -420,6 +442,14 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
 
     for name, f in sorted((quarterly or {}).items()):
         if name not in sleeve:
+            continue
+        fb = filing_fallback_note(f, cfg)
+        if fb:
+            fallback_log.append(f"{name}: {fb}")
+        st = stale_fundamentals(f, as_of, cfg)
+        if st:
+            early_stale.append(f"{name}: {st}")
+            early[name] = {"basis": f.basis, "stale": st, "meets_threshold": False}
             continue
         q = _t3_name_info(f, cfg)
         q["meets_threshold"] = q["failed"] >= c.min_failed_tests
@@ -471,6 +501,7 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
               "rejected": sorted(n for n, x in cuts.items() if x.review == "rejected"),
               "cleared_this_run": cleared_now, "held_below_threshold": held_below,
               "not_evaluable": not_evaluable_log, "stale": stale_log,
+              "early_warning_stale": early_stale, "filing_date_fallback": fallback_log,
               "early_warning_quarterly": early, "early_warning_names": warn, "notes": notes}
 
     def describe(n):
@@ -494,11 +525,13 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
     if not_evaluable_log:
         parts.append("not evaluable: " + "; ".join(not_evaluable_log))
     if stale_log:
-        parts.append("skipped as stale: " + "; ".join(stale_log))
+        parts.append("stale, so not evaluable: " + "; ".join(stale_log))
+    if fallback_log:
+        parts.append("filing date fallback: " + "; ".join(fallback_log))
     if warn:
         parts.append("quarterly YoY early warning (does not fire): " + ", ".join(warn))
 
-    evaluated = [n for n, i in per_name.items() if i.get("outcome") != "skipped_stale"]
+    evaluated = [n for n, i in per_name.items() if i.get("outcome") != "not_evaluable_stale"]
     if not per_name and not reviews:
         status = ACTIVE if after else (PENDING_REVIEW if pending else NOT_SCHEDULED)
     elif per_name and not evaluated and not reviews:

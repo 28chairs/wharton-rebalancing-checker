@@ -9,6 +9,8 @@ Matching order for one (ticker, period_end, freq):
                                   (annual: 10-K/20-F/40-F; quarterly: 10-Q, else an annual form for a Q4 period,
                                   else the LARGEST matching 6-K filed within 120 days = the interim financial statements
                                   — foreign filers; 6-K matching is fuzzy -> info warning)
+  1b. sec_edgar_ipo_prospectus   annual rows only, when no 10-K/20-F/40-F was filed within a year of period_end:
+                                  the earliest original S-1/F-1 filed after period_end (within 456 days) -> info warning
   2. sec_edgar_first_after_period the first right-form filing filed after period_end (within 200 days) -> warn
   3. yfinance_earnings_date       first Yahoo earnings date after period_end (within 120 days) — NOT a filing -> warn
   4. blank                        -> warn
@@ -32,6 +34,8 @@ TOL_DAYS = 5
 ANNUAL_FORMS = ("10-K", "20-F", "40-F")
 QUARTERLY_FORMS = ("10-Q",)
 FOREIGN_INTERIM_FORMS = ("6-K",)
+IPO_FORMS = ("S-1", "F-1")            # first public registration statement (amendments / 424B4 come later)
+IPO_WINDOW_DAYS = 456                 # audited annual statements may sit in a prospectus for up to ~15 months
 _last_call = [0.0]
 COLS = ["form", "filingDate", "reportDate", "accessionNumber", "primaryDocument", "size"]
 
@@ -122,6 +126,19 @@ def match_filing(subs: pd.DataFrame, period_end, freq: str) -> dict:
             if forms == FOREIGN_INTERIM_FORMS and isinstance(r.primaryDocument, str):
                 note += f"; document {r.primaryDocument}"
             return dict(date=r.filingDate.date().isoformat(), form=r.form, source="sec_edgar", note=note)
+    if freq == "A" and s[s.form.isin(ANNUAL_FORMS) & (s.filingDate <= pe + pd.Timedelta(days=365))].empty:
+        # IPO case: the fiscal year was never reported in a 10-K/20-F/40-F; it first appeared in the IPO
+        # registration statement. Use the earliest original S-1/F-1 filed after the period end (within ~15 months).
+        x = s[s.form.isin(IPO_FORMS) & (s.filingDate <= pe + pd.Timedelta(days=IPO_WINDOW_DAYS))]
+        x = x.sort_values("filingDate")
+        if not x.empty:
+            r = x.iloc[0]
+            p424 = s[(s.form == "424B4") & (s.filingDate >= r.filingDate)].sort_values("filingDate")
+            note = ("fiscal year not covered by any 10-K/20-F/40-F; earliest IPO registration statement filed after "
+                    "the period end" + (f" (final 424B4 prospectus filed {p424.iloc[0].filingDate.date()})"
+                                        if len(p424) else ""))
+            return dict(date=r.filingDate.date().isoformat(), form=r.form, source="sec_edgar_ipo_prospectus",
+                        note=note)
     forms = ANNUAL_FORMS if freq == "A" else QUARTERLY_FORMS + ANNUAL_FORMS
     r = first(s[s.filingDate <= pe + pd.Timedelta(days=200)], forms)
     if r is not None:
@@ -196,7 +213,8 @@ def attach_filing_dates(t3: pd.DataFrame, live: bool = True, earnings_fallback=y
                                       f"{label}: no filing date found ({m['note']}); left blank", ticker=r.ticker,
                                       triggers=["T3"], last_date=str(pe), detail={"basis": r.basis}))
             elif m["source"] != "sec_edgar" or m["note"]:
-                warns.append(Warning_("FILING_DATE_FALLBACK", "warn" if m["source"] != "sec_edgar" else "info",
+                warns.append(Warning_("FILING_DATE_FALLBACK",
+                                      "info" if m["source"] in ("sec_edgar", "sec_edgar_ipo_prospectus") else "warn",
                                       "fundamentals", f"{label}: {m['form']} filed {m['date']} via {m['source']}"
                                       + (f" — {m['note']}" if m["note"] else ""), ticker=r.ticker, triggers=["T3"],
                                       last_date=m["date"], detail={"basis": r.basis, "source": m["source"],

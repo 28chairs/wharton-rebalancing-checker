@@ -48,7 +48,8 @@ class CalendarConfig:
 @dataclass(frozen=True)
 class StalenessConfig:
     prices_max_trading_days: int
-    fundamentals_max_days_after_filing: int
+    fundamentals_annual_max_days_after_filing: int
+    fundamentals_quarterly_max_days_after_filing: int
     fundamentals_missing_filing_date: str
     french_max_months_behind: int
 
@@ -177,7 +178,12 @@ def config_from_dict(raw: dict, source_path: str = "") -> Config:
             quarter_end_months=tuple(cal["quarter_end_months"]),
             monthly_triggers_require_month_end=bool(cal["monthly_triggers_require_month_end"]),
         )
-        staleness = StalenessConfig(**raw["staleness"])
+        st_raw = dict(raw["staleness"])
+        if "fundamentals_max_days_after_filing" in st_raw:
+            raise ConfigError("staleness.fundamentals_max_days_after_filing is retired: use "
+                              "fundamentals_annual_max_days_after_filing and "
+                              "fundamentals_quarterly_max_days_after_filing")
+        staleness = StalenessConfig(**st_raw)
         t1 = T1Config(**raw["t1"])
         t2 = T2Config(**raw["t2"])
         t3 = T3Config(**raw["t3"])

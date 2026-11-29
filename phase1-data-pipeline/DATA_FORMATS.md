@@ -1,7 +1,8 @@
 # Rebalancing checker — Phase 1 data formats (v1)
 
-Status: **v1.3 — matches the snapshot written 2026-11-29** (v1.1 added `signals_monthly.csv`; v1.2: official T3 basis +
-per-test evaluability, MODEL holdings as default, explicit official T4 source; v1.3: SEC filing dates in `t3_inputs.csv`). Kept in sync with the code in `checker/`
+Status: **v1.4 — matches the snapshot written 2026-11-29** (v1.1 added `signals_monthly.csv`; v1.2: official T3 basis +
+per-test evaluability, MODEL holdings as default, explicit official T4 source; v1.3: SEC filing dates in `t3_inputs.csv`; v1.4: IPO-prospectus
+fallback for filing dates, staleness clock documented). Kept in sync with the code in `checker/`
 (`checker/schema.py` is the machine-readable source of truth for column lists;
 `tests/phase1/test_formats.py` checks every snapshot file's columns against it and against this document).
 
@@ -179,8 +180,8 @@ latest quarter vs the same quarter a year earlier, flows annualized ×4 — **Ph
 | debt_ebitda_status / debt_ebitda_reason | str | |
 | n_evaluable | int | number of the three tests with status `evaluable` (0–3) |
 | filing_date | date | SEC filing date of the report that covered `period_end` (blank if none found — **never** the period end) |
-| filing_form | str | `10-K`, `10-Q`, `20-F`, `40-F`, `6-K`; `earnings_release` when the source is the Yahoo fallback |
-| filing_date_source | str | `sec_edgar`, `sec_edgar_first_after_period`, `yfinance_earnings_date`, or empty |
+| filing_form | str | `10-K`, `10-Q`, `20-F`, `40-F`, `6-K`, `S-1`/`F-1` (IPO prospectus fallback); `earnings_release` when the source is the Yahoo fallback |
+| filing_date_source | str | `sec_edgar`, `sec_edgar_ipo_prospectus`, `sec_edgar_first_after_period`, `yfinance_earnings_date`, or empty |
 | prior_filing_date / prior_filing_form / prior_filing_date_source | | the same for `prior_period_end` |
 
 **Filing dates** (use these, not `period_end`, for a "data is N days old" clock). Source: SEC EDGAR submissions API
@@ -192,11 +193,21 @@ and emit `FALLBACK_SOURCE`). Matching for each period, in order:
    10-Q; for a fiscal Q4 the 10-K; for foreign filers the **largest** 6-K with that `reportDate` filed within 120 days
    (TSM files several 6-Ks per quarter — monthly revenue, earnings release, financial statements; the largest is the
    interim financial-statements report). 6-K matches carry an info `FILING_DATE_FALLBACK` warning naming the document.
+1b. `sec_edgar_ipo_prospectus` — annual rows only, when the company filed **no** 10-K/20-F/40-F within a year after the
+   period end (it was not public yet): the earliest original **S-1** (F-1 for foreign issuers) filed after the period end
+   and within 456 days — the first public filing that contains that fiscal year's audited statements. `filing_form` =
+   `S-1`/`F-1`; an info `FILING_DATE_FALLBACK` warning names it and the later final 424B4 date. (FIG FY2024 → S-1
+   filed 2025-07-01; its 424B4 followed on 2025-07-31.) The S-1 is used rather than the 424B4 because it is the
+   earliest public disclosure of the figures; confidential DRS drafts are not public and are ignored.
 2. `sec_edgar_first_after_period` — no `reportDate` match: the first filing of that form type within 200 days after the
    period end (warn).
 3. `yfinance_earnings_date` — no EDGAR match at all: the first Yahoo earnings date within 120 days after the period end.
    This is an earnings date, not a filing date (warn). Live runs only.
 4. Otherwise blank + `FILING_DATE_MISSING` warning.
+
+**Staleness clock (decision; applied by the Phase 2 trigger engine, configured in Nova's files, not here):** measured
+from `filing_date` to the run date — a T3 row is stale if the filing is older than **455 days** for `annual` rows and
+**120 days** for `quarterly_yoy_early_warning` rows. A blank `filing_date` cannot be aged (treat as missing).
 
 **Per-test status** (`eps_status`, `roe_status`, `debt_ebitda_status`): `evaluable` = the change value is defined and
 Phase 2 should test it against its threshold; `not_evaluable` = the input is missing or the change is undefined, so the

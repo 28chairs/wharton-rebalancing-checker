@@ -59,7 +59,8 @@ def load_t3_inputs(path: Path | str):
         for r in csv.DictReader(fh):
             fi = FundamentalsInput(_f(r.get("eps")), _f(r.get("eps_prior")), _f(r.get("roe")), _f(r.get("roe_prior")),
                                    _f(r.get("debt_ebitda")), _f(r.get("debt_ebitda_prior")), _d(r.get("period_end")),
-                                   r.get("basis", "annual"))
+                                   r.get("basis", "annual"), _d(r.get("filing_date")),
+                                   r.get("filing_form") or None)
             (annual if fi.basis == "annual" else quarterly)[r["ticker"]] = fi
     return annual, quarterly
 

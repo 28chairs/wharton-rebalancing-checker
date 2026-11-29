@@ -60,7 +60,8 @@ class FundamentalsInput:
     debt_ebitda_year_ago: Optional[float]
     period_end: Optional[dt.date] = None
     basis: str = "annual"                    # "annual" (fires T3) or "quarterly_yoy" (early warning only)
-    filing_date: Optional[dt.date] = None    # date the period was filed (staleness); None => see config
+    filing_date: Optional[dt.date] = None    # SEC filing date of the period (staleness); None => see config
+    filing_form: Optional[str] = None        # 10-K, 20-F, 10-Q, ... (logged only)
 
 
 @dataclass(frozen=True)
@@ -130,7 +131,7 @@ class CheckerInputs:
                                          v.get("debt_ebitda_latest", v.get("debt_ebitda")),
                                          v.get("debt_ebitda_year_ago", v.get("debt_ebitda_prior")),
                                          _date(v.get("period_end")), v.get("basis", "annual"),
-                                         _date(v.get("filing_date")))
+                                         _date(v.get("filing_date")), v.get("filing_form"))
                     for k, v in m.items()} if m else None
         m, mo, t, h = d.get("market"), d.get("momentum"), d.get("tech"), d.get("holdings")
         return cls(

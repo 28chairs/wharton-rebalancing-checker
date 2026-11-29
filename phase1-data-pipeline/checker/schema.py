@@ -10,7 +10,7 @@ T3_INPUTS = ["ticker", "basis", "official", "period_end", "prior_period_end",
              "debt_ebitda", "debt_ebitda_prior", "debt_ebitda_change", "debt_ebitda_status", "debt_ebitda_reason",
              "n_evaluable", "filing_date", "filing_form", "filing_date_source",
              "prior_filing_date", "prior_filing_form", "prior_filing_date_source"]
-FILING_DATE_SOURCES = {"sec_edgar", "sec_edgar_first_after_period", "yfinance_earnings_date", ""}
+FILING_DATE_SOURCES = {"sec_edgar", "sec_edgar_ipo_prospectus", "sec_edgar_first_after_period", "yfinance_earnings_date", ""}
 T3_BASIS_OFFICIAL = "annual"
 T3_BASIS_EARLY = "quarterly_yoy_early_warning"
 T3_STATUS = {"evaluable", "not_evaluable"}
