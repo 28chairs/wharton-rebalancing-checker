@@ -13,7 +13,10 @@ below is hard-wired into the math.
 """
 from __future__ import annotations
 
+import tomllib
 from copy import deepcopy
+from datetime import date
+from pathlib import Path
 
 # ---------------------------------------------------------------- holdings
 # PRD §2 table "Holding / Target weight": SPMO 35, QUAL 40, growth 20, SGOV 5.
@@ -67,14 +70,85 @@ DEFAULTS = {
     # ------------------------------------------------------------ checks
     "name_cap": 0.03,                 # PRD §8 "No single sleeve name goes above 3% of Section B"
     "tolerance": 1e-9,
-    # Order of T1 scaling vs T4/T2/T3 point shifts. "after_shifts" = BT engine.py and OPT
-    # conflict rules 2-3 (shift on the full-equity mix, then T1 scales equities). FLAGGED.
-    "t1_scaling": "after_shifts",
+    # T3 when all 3 tests fail: OPT says exit, PRD says halve -> PRD wins (matches thresholds.toml).
+    "t3_cut_fraction_all_three": 0.5,
+    # Order of T1 vs the T4/T2/T3 point shifts (same names/values as thresholds.toml
+    # [resolver].equity_adjustment_mode):
+    #   "prd_literal" = PRD §5 wording: T6 then T1, then T4/T2/T3 adjust the remaining equities
+    #   "backtest"    = BT engine.py + OPT conflict rules 2-3: T4/T2/T3 first, then T1 scales.
+    # Only T2 gives a different answer (T4/T3 are proportional). FLAGGED.
+    "equity_adjustment_mode": "prd_literal",
+    # T6 step counting. Coordinator decision (2026-11-29): default lands the end mix in
+    # January 2033 (PRD §4 T6 "by January 2033"; OPT §3d / BT glide end at Jan 2033), with
+    # Q4 2030 as the first move.
+    #   "ten_step" (default)      = 10 quarterly steps of 1/10: 2030Q4 = 1/10, ..., 2033Q1 = 10/10
+    #   "nine_step_ends_q4_2032"  = 9 steps of 1/9: 2030Q4 = 1/9, ..., 2032Q4 = 9/9 (old default)
+    #   "backtest"                = 9 steps of 1/9: 2030Q4 = 0, 2031Q1 = 1/9, ..., 2033Q1 = 9/9
+    #                               (BT results2.py/mc_t5.py a=(m-33)/27 at quarter starts)
+    "t6_convention": "ten_step",
 }
 
+# Shared single config file (PRD §11 Phase 2: "thresholds live in one file"), owned by
+# Phase 2. Read-only here. When present, its values override DEFAULTS above.
+SHARED_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config" / "thresholds.toml"
 
-def get_cfg(overrides: dict | None = None) -> dict:
+
+def _quarter_of(iso: str) -> tuple:
+    d = date.fromisoformat(iso)
+    return (d.year, (d.month - 1) // 3 + 1)
+
+
+def shared_overrides(path: Path | str | None = None) -> dict:
+    """Map config/thresholds.toml onto this module's keys. Raises if the file is unreadable
+    (never fall back silently). Returns {} if the file does not exist."""
+    path = Path(path) if path else SHARED_CONFIG_PATH
+    if not path.exists():
+        return {}
+    with open(path, "rb") as f:
+        t = tomllib.load(f)
+    o: dict = {}
+    pf = t.get("portfolio", {})
+    if "targets" in pf and "growth_sleeve" in pf:
+        o["base_targets"] = {**{k: float(v) for k, v in pf["targets"].items()},
+                             **{k: float(v) for k, v in pf["growth_sleeve"].items()}}
+    if "max_single_sleeve_name" in pf:
+        o["name_cap"] = float(pf["max_single_sleeve_name"])
+    t1 = t.get("t1", {})
+    if "sgov_defensive" in t1 and "sgov_escalation" in t1:
+        o["t1_sgov_by_tier"] = {1: float(t1["sgov_defensive"]), 2: float(t1["sgov_escalation"])}
+    m = {("t2", "shift_points"): "t2_shift", ("t2", "mv_tilt_cap_points"): "t2_mv_cap",
+         ("t3", "cut_fraction"): "t3_cut_fraction", ("t3", "min_failed_tests"): "t3_min_fails",
+         ("t3", "cut_fraction_all_three_fail"): "t3_cut_fraction_all_three",
+         ("t4", "trim_fraction"): "t4_trim_fraction",
+         ("t5", "reserve"): "t5_reserve", ("t5", "growth_path_base_value"): "t5_path_start_value",
+         ("t5", "growth_path_base_year"): "t5_path_start_year", ("t5", "growth_path_rate"): "t5_path_growth",
+         ("t5", "watch_funded_ratio"): "t5_watch_fr", ("t5", "projection_rate"): "t5_projection_growth",
+         ("t5", "action_year"): "t5_transfer_year", ("t5", "check_month"): "t5_transfer_month",
+         ("resolver", "equity_adjustment_mode"): "equity_adjustment_mode"}
+    for (sec, key), mine in m.items():
+        if key in t.get(sec, {}):
+            o[mine] = t[sec][key]
+    if "watch_years" in t.get("t5", {}):
+        o["t5_watch_years"] = tuple(t["t5"]["watch_years"])
+    t6 = t.get("t6", {})
+    if "start" in t6:
+        o["t6_start"] = _quarter_of(t6["start"])
+    if "end" in t6:
+        o["t6_end"] = _quarter_of(t6["end"])
+    if "end_weights" in t6:
+        o["t6_end_mix"] = {k: float(v) for k, v in t6["end_weights"].items()}
+    return o
+
+
+def get_cfg(overrides: dict | None = None, use_shared: bool = True) -> dict:
+    """DEFAULTS <- config/thresholds.toml (if present) <- explicit overrides.
+    A dict that already came out of get_cfg is passed through unchanged."""
+    if overrides and overrides.get("_resolved"):
+        return overrides
     cfg = deepcopy(DEFAULTS)
+    if use_shared:
+        cfg.update(shared_overrides())
+    cfg["_resolved"] = True
     if overrides:
         cfg.update(deepcopy(overrides))
     return cfg

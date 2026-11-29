@@ -1,0 +1,46 @@
+import datetime as dt
+import json
+
+import pytest
+
+from trigger_engine.state import EngineState, T1State, T2State, T3Cut, T3State, T4State
+
+# Same dict shape optimize/tests/test_integration.py uses (Phase 3 adapter contract).
+ENGINE = {"version": 1, "last_as_of": "2031-01-31",
+          "t1": {"stage": "escalated", "since": "2030-11-30", "entered": "2030-10-31"},
+          "t2": {"active": True, "start_month": "2030-12", "end_month": "2031-06"},
+          "t3": {"cuts": {"NWSA": {"fired_on": "2030-09-30", "failed_tests": ["eps", "roe"],
+                                   "review": "confirmed", "cut_fraction": 0.5}}},
+          "t4": {"active": False, "since": None}}
+
+
+def test_round_trip_json():
+    s = EngineState(last_as_of="2031-01-31", t1=T1State("escalated", "2030-11-30", "2030-10-31"),
+                    t2=T2State(True, "2030-12", "2031-06"),
+                    t3=T3State({"NWSA": T3Cut("2030-09-30", ("eps", "roe"), "confirmed", 0.5)}),
+                    t4=T4State(True, "2030-05-31"))
+    assert EngineState.from_json(s.to_json()) == s
+    assert json.loads(s.to_json())["t3"]["cuts"]["NWSA"]["failed_tests"] == ["eps", "roe"]
+
+
+def test_adapter_dict_shape_round_trips():
+    s = EngineState.from_dict(ENGINE)
+    assert s.to_dict() == ENGINE
+
+
+def test_default_state():
+    s = EngineState()
+    assert s.to_dict()["t1"]["stage"] == "normal" and not s.t2.active and not s.t4.active
+
+
+def test_bad_version_and_stage():
+    with pytest.raises(ValueError):
+        EngineState.from_dict({**ENGINE, "version": 99})
+    with pytest.raises(ValueError):
+        EngineState.from_dict({**ENGINE, "t1": {"stage": "panic"}})
+
+
+def test_phase3_adapter_accepts_state():
+    adapters = pytest.importorskip("optimize.adapters")
+    st = adapters.states_from_engine(EngineState.from_dict(ENGINE), dt.date(2031, 1, 31))
+    assert st.t1_tier == 2 and st.t2_active and st.t3["NWSA"].confirmed

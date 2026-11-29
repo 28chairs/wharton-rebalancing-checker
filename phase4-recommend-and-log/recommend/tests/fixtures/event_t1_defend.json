@@ -2,6 +2,10 @@
   "run_date": "2029-10-31",
   "data_timestamp": "2029-10-31T16:00:00-04:00",
   "run_type": "event",
+  "rebalance_due": true,
+  "rebalance_reasons": [
+    "T1 changed state"
+  ],
   "holdings": {
     "cash": 260.0,
     "positions": {
@@ -65,71 +69,75 @@
   },
   "triggers": [
     {
-      "id": "T1",
+      "trigger": "T1",
       "status": "fired",
-      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
-      "observed": {
-        "sp500_drawdown_pct": -11.4,
-        "tier": 1,
-        "sgov_level_pct": 35,
-        "above_10m_ma": false
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {
-        "mode": "defend"
+      "active": true,
+      "state_changed": true,
+      "reason": "T1 fired",
+      "values": {
+        "drawdown": 0.114,
+        "above_ma10": false,
+        "stage_before": "normal",
+        "stage_after": "defensive",
+        "sgov_level": 0.35
       }
     },
     {
-      "id": "T2",
+      "trigger": "T2",
       "status": "not_fired",
-      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
-      "observed": {
+      "active": false,
+      "state_changed": false,
+      "reason": "T2 not fired",
+      "values": {
         "months_trailing": 1,
-        "cum_shortfall_pct": -0.6
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+        "window_months": 3,
+        "total_difference": -0.006
+      }
     },
     {
-      "id": "T3",
-      "status": "not_fired",
-      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
-      "observed": {},
-      "summary": "no new fundamentals",
-      "skip_reason": "",
-      "state": {}
+      "trigger": "T3",
+      "status": "pending_review",
+      "active": false,
+      "state_changed": false,
+      "reason": "T3 pending review",
+      "values": {
+        "names": {
+          "SHOP": {
+            "failed": 2
+          }
+        },
+        "pending_review": [
+          "SHOP"
+        ],
+        "active_cuts": []
+      }
     },
     {
-      "id": "T4",
+      "trigger": "T4",
       "status": "not_fired",
-      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
-      "observed": {
-        "z": 0.9,
-        "rel_pb_12m_change_pct": -9.0
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T4 not fired",
+      "values": {
+        "zscore": 0.9,
+        "rise_12m": -0.09
+      }
     },
     {
-      "id": "T5",
-      "status": "not_fired",
-      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
-      "observed": {},
-      "summary": "January-only check",
-      "skip_reason": "",
-      "state": {}
+      "trigger": "T5",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T5 not checked: runs each January from 2029 to 2033.",
+      "values": {}
     },
     {
-      "id": "T6",
-      "status": "not_fired",
-      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
-      "observed": {},
-      "summary": "starts Q4 2030",
-      "skip_reason": "",
-      "state": {}
+      "trigger": "T6",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T6 not started: glide path begins 2030-10-01 (Q4 2030).",
+      "values": {}
     }
   ],
   "targets": {

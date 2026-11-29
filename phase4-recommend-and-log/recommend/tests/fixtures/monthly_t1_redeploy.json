@@ -1,0 +1,169 @@
+{
+  "run_date": "2030-02-28",
+  "data_timestamp": "2030-02-28T16:00:00-05:00",
+  "run_type": "event",
+  "rebalance_due": true,
+  "rebalance_reasons": [
+    "T1 released"
+  ],
+  "holdings": {
+    "cash": 200.0,
+    "positions": {
+      "SPMO": {
+        "shares": 305,
+        "price": 124.0
+      },
+      "QUAL": {
+        "shares": 790,
+        "price": 54.67
+      },
+      "SGOV": {
+        "shares": 549,
+        "price": 100.71
+      },
+      "MSFT": {
+        "shares": 6,
+        "price": 492.85
+      },
+      "AVGO": {
+        "shares": 8,
+        "price": 312.34
+      },
+      "TSM": {
+        "shares": 7,
+        "price": 353.34
+      },
+      "ANET": {
+        "shares": 12,
+        "price": 174.73
+      },
+      "ADBE": {
+        "shares": 11,
+        "price": 234.79
+      },
+      "NWSA": {
+        "shares": 61,
+        "price": 26.3
+      },
+      "ADSK": {
+        "shares": 6,
+        "price": 251.88
+      },
+      "SHOP": {
+        "shares": 11,
+        "price": 141.78
+      },
+      "FIG": {
+        "shares": 60,
+        "price": 17.73
+      },
+      "SCHL": {
+        "shares": 27,
+        "price": 38.63
+      },
+      "DUOL": {
+        "shares": 6,
+        "price": 155.34
+      }
+    }
+  },
+  "triggers": [
+    {
+      "trigger": "T1",
+      "status": "released",
+      "active": false,
+      "state_changed": true,
+      "reason": "T1 released",
+      "values": {
+        "drawdown": 0.062,
+        "above_ma10": true,
+        "stage_before": "defensive",
+        "stage_after": "normal",
+        "sgov_level": 0.0
+      }
+    },
+    {
+      "trigger": "T2",
+      "status": "not_fired",
+      "active": false,
+      "state_changed": false,
+      "reason": "T2 not fired",
+      "values": {
+        "months_trailing": 0,
+        "window_months": 3,
+        "total_difference": 0.01
+      }
+    },
+    {
+      "trigger": "T3",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T3 not checked: no new quarterly fundamentals",
+      "values": {}
+    },
+    {
+      "trigger": "T4",
+      "status": "not_fired",
+      "active": false,
+      "state_changed": false,
+      "reason": "T4 not fired",
+      "values": {
+        "zscore": 0.8,
+        "rise_12m": -0.04
+      }
+    },
+    {
+      "trigger": "T5",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T5 not checked: runs each January from 2029 to 2033.",
+      "values": {}
+    },
+    {
+      "trigger": "T6",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T6 not started: glide path begins 2030-10-01 (Q4 2030).",
+      "values": {}
+    }
+  ],
+  "targets": {
+    "weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "base": "ips",
+    "base_weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "adjustments": []
+  }
+}

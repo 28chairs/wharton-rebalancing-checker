@@ -62,11 +62,21 @@ DEFAULT_CONDITIONS = {
     "T6": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
 }
 
-STATUS_FIRED = "fired"        # fired this run
-STATUS_ACTIVE = "active"      # fired earlier, state still in effect (e.g. T2 6-month hold, T1 defensive)
-STATUS_NOT_FIRED = "not_fired"
-STATUS_SKIPPED = "skipped"    # input missing/stale: PRD Section 6 says skip + log reason, never guess
-STATUSES = (STATUS_FIRED, STATUS_ACTIVE, STATUS_NOT_FIRED, STATUS_SKIPPED)
+# Same status vocabulary as Phase 2 (trigger_engine/rules.py).
+STATUS_FIRED = "fired"                # newly triggered (or escalated) this run
+STATUS_ACTIVE = "active"              # still in effect from an earlier run (T1 defensive, T2 hold, T4 trim, T6)
+STATUS_RELEASED = "released"          # ended this run (T1 redeploy, T2 hold over, T4 restore): causes trades
+STATUS_NOT_FIRED = "not_fired"        # evaluated, condition not met
+STATUS_WATCH = "watch"                # T5 watch flag (no trade)
+STATUS_PENDING_REVIEW = "pending_review"  # T3 fired but waiting for the human one-time-item check
+STATUS_SKIPPED = "skipped"            # input missing/stale: PRD Section 6 says skip + log reason, never guess
+STATUS_NOT_SCHEDULED = "not_scheduled"  # not this trigger's turn on the calendar
+STATUSES = (STATUS_FIRED, STATUS_ACTIVE, STATUS_RELEASED, STATUS_NOT_FIRED, STATUS_WATCH,
+            STATUS_PENDING_REVIEW, STATUS_SKIPPED, STATUS_NOT_SCHEDULED)
+# statuses listed in the "not fired" summary
+NOT_FIRED_STATUSES = (STATUS_NOT_FIRED, STATUS_WATCH, STATUS_NOT_SCHEDULED, STATUS_PENDING_REVIEW, STATUS_SKIPPED)
+# statuses that mean "something changed this run", so trades are due even off-quarter
+STATE_CHANGE_STATUSES = (STATUS_FIRED, STATUS_RELEASED)
 
 RUN_TYPES = ("quarterly", "monthly", "event")
 
@@ -122,34 +132,46 @@ class Holdings:
 
 @dataclass
 class TriggerResult:
+    """One trigger's outcome. Accepts Phase 2's ``TriggerResult.to_dict()`` as-is:
+    ``{"trigger", "status", "active", "state_changed", "reason", "values"}``."""
     id: str
     status: str
     name: str = ""
     condition: str = ""
-    observed: dict[str, Any] = field(default_factory=dict)
-    summary: str = ""          # short human text, e.g. "S&P -4% from high"
+    observed: dict[str, Any] = field(default_factory=dict)   # Phase 2 "values"
+    detail: str = ""           # Phase 2 "reason": full factual sentence
+    summary: str = ""          # optional short text; otherwise built from observed values
     skip_reason: str = ""
-    state: dict[str, Any] = field(default_factory=dict)
+    active: bool | None = None  # Phase 2 "active": adjusts targets after this run
+    state_changed: bool | None = None
 
     @property
     def is_driving(self) -> bool:
+        """True if this trigger shapes the targets this run."""
+        if self.active is not None:
+            return bool(self.active)
         return self.status in (STATUS_FIRED, STATUS_ACTIVE)
 
     @classmethod
     def from_dict(cls, d: Any) -> "TriggerResult":
         tid = str(_get(d, "id") or _get(d, "trigger") or "").upper()
-        status = _get(d, "status")
-        if status is None and _get(d, "fired") is not None:  # tolerate a boolean "fired"
-            status = STATUS_FIRED if _get(d, "fired") else STATUS_NOT_FIRED
+        status = str(_get(d, "status") or "").lower()
+        detail = _get(d, "reason", "") or _get(d, "detail", "") or ""
+        skip = _get(d, "skip_reason", "") or ""
+        if status == STATUS_SKIPPED and not skip and detail:
+            skip = detail.split("skipped: ", 1)[-1]
+        active = _get(d, "active")
         return cls(
             id=tid,
-            status=str(status or "").lower(),
+            status=status,
             name=_get(d, "name", "") or TRIGGER_NAMES.get(tid, ""),
             condition=_get(d, "condition", "") or DEFAULT_CONDITIONS.get(tid, ""),
-            observed=dict(_get(d, "observed", {}) or {}),
+            observed=dict(_get(d, "values", None) or _get(d, "observed", None) or {}),
+            detail=detail,
             summary=_get(d, "summary", "") or "",
-            skip_reason=_get(d, "skip_reason", "") or "",
-            state=dict(_get(d, "state", {}) or {}),
+            skip_reason=skip,
+            active=None if active is None else bool(active),
+            state_changed=_get(d, "state_changed"),
         )
 
 
@@ -200,6 +222,8 @@ class RunInput:
     targets: TargetWeights
     run_type: str = "quarterly"
     section_a_value: float | None = None
+    rebalance_due: bool | None = None     # Phase 2 EngineResult.rebalance_due, if available
+    rebalance_reasons: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
     def trigger(self, tid: str) -> TriggerResult:
@@ -213,6 +237,18 @@ class RunInput:
         order = {t: i for i, t in enumerate(TRIGGER_PRIORITY)}
         return sorted((t for t in self.triggers if t.is_driving), key=lambda t: order[t.id])
 
+    @property
+    def released(self) -> list[TriggerResult]:
+        return [t for t in self.triggers if t.status == STATUS_RELEASED]
+
+    def trades_due(self) -> bool:
+        """PRD 3 "no signal, no trade": trade at the quarterly rebalance, or when a
+        trigger changes state (optimized-triggers.md conflict rule 5)."""
+        if self.rebalance_due is not None:
+            return bool(self.rebalance_due)
+        return self.run_type in ("quarterly", "event") or any(
+            t.status in STATE_CHANGE_STATUSES for t in self.triggers)
+
     @classmethod
     def from_dict(cls, d: Any) -> "RunInput":
         rd = _get(d, "run_date")
@@ -224,6 +260,8 @@ class RunInput:
             targets=TargetWeights.from_dict(_get(d, "targets") or {}),
             run_type=str(_get(d, "run_type", "quarterly") or "quarterly"),
             section_a_value=_get(d, "section_a_value"),
+            rebalance_due=_get(d, "rebalance_due"),
+            rebalance_reasons=list(_get(d, "rebalance_reasons") or []),
         )
         run.normalize()
         run.validate()

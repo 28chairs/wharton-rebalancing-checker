@@ -87,7 +87,6 @@ class T3Config:
 class T4Config:
     z_entry: float
     rel_multiple_rise_12m: float
-    rise_measure: str
     z_restore: float
     trim_fraction: float
     destination: str
@@ -112,10 +111,12 @@ class T6Config:
     start: dt.date
     end: dt.date
     end_weights: Mapping[str, float]   # SPMO, QUAL, GROWTH, SGOV
+    step_convention: str = "ten_step"
+    total_steps: int = 10
 
     @property
     def steps(self) -> int:
-        """Number of quarterly steps from start to end (9 for Q4 2030 -> Jan 2033)."""
+        """Quarters from start to end (9 for Q4 2030 -> Jan 2033)."""
         return _quarter_index(self.end) - _quarter_index(self.start)
 
 
@@ -175,7 +176,9 @@ def config_from_dict(raw: dict, source_path: str = "") -> Config:
         t5 = T5Config(**r5)
         r6 = raw["t6"]
         t6 = T6Config(start=dt.date.fromisoformat(r6["start"]), end=dt.date.fromisoformat(r6["end"]),
-                      end_weights={k: float(v) for k, v in r6["end_weights"].items()})
+                      end_weights={k: float(v) for k, v in r6["end_weights"].items()},
+                      step_convention=r6.get("step_convention", "ten_step"),
+                      total_steps=int(r6["total_steps"]))
         rr = raw["resolver"]
         resolver = ResolverConfig(priority=tuple(rr["priority"]),
                                   equity_adjustment_mode=rr["equity_adjustment_mode"])
@@ -208,10 +211,14 @@ def validate_config(cfg: Config) -> None:
         raise ConfigError("t6.end must be at least one quarter after t6.start")
     if cfg.t1.drawdown_escalation < cfg.t1.drawdown_defensive:
         raise ConfigError("t1 escalation drawdown must be >= defensive drawdown")
+    if cfg.t6.step_convention not in ("ten_step", "nine_step_ends_q4_2032", "backtest"):
+        raise ConfigError("t6.step_convention must be ten_step, nine_step_ends_q4_2032 or backtest")
+    expect = cfg.t6.steps + 1 if cfg.t6.step_convention == "ten_step" else cfg.t6.steps
+    if cfg.t6.total_steps != expect:
+        raise ConfigError(f"t6.total_steps={cfg.t6.total_steps} does not match {cfg.t6.step_convention} "
+                          f"from {cfg.t6.start} to {cfg.t6.end} (expected {expect})")
     if cfg.t2.shortfall_aggregation not in ("sum", "compound"):
         raise ConfigError("t2.shortfall_aggregation must be 'sum' or 'compound'")
-    if cfg.t4.rise_measure not in ("simple", "log"):
-        raise ConfigError("t4.rise_measure must be 'simple' or 'log'")
     if cfg.resolver.equity_adjustment_mode not in ("prd_literal", "backtest"):
         raise ConfigError("resolver.equity_adjustment_mode must be 'prd_literal' or 'backtest'")
     if sorted(cfg.resolver.priority) != ["T1", "T2", "T3", "T4", "T5", "T6"]:

@@ -65,79 +65,80 @@
   },
   "triggers": [
     {
-      "id": "T1",
+      "trigger": "T1",
       "status": "not_fired",
-      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
-      "observed": {
-        "sp500_drawdown_pct": -3.3,
-        "above_10m_ma": true
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T1 not fired",
+      "values": {
+        "drawdown": 0.033,
+        "above_ma10": true,
+        "stage_after": "normal"
+      }
     },
     {
-      "id": "T2",
+      "trigger": "T2",
       "status": "not_fired",
-      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
-      "observed": {
+      "active": false,
+      "state_changed": false,
+      "reason": "T2 not fired",
+      "values": {
         "months_trailing": 2,
-        "cum_shortfall_pct": -1.1
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+        "window_months": 3,
+        "total_difference": -0.011
+      }
     },
     {
-      "id": "T3",
+      "trigger": "T3",
       "status": "fired",
-      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
-      "observed": {
+      "active": true,
+      "state_changed": true,
+      "reason": "T3 fired",
+      "values": {
         "names": {
           "NWSA": {
-            "fails": 2,
-            "eps_chg_pct": -50.2,
-            "roe_chg_pts": -6.7,
-            "debt_ebitda_chg": -0.29
+            "failed": 2,
+            "eps_change": -0.502,
+            "roe_change_points": -6.7,
+            "debt_ebitda_change": -0.29
           },
           "SHOP": {
-            "fails": 2,
-            "eps_chg_pct": -39.5,
-            "roe_chg_pts": -8.3,
-            "debt_ebitda_chg": -0.74
+            "failed": 2,
+            "eps_change": -0.395,
+            "roe_change_points": -8.3,
+            "debt_ebitda_change": -0.74
           }
-        }
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+        },
+        "active_cuts": [
+          "NWSA",
+          "SHOP"
+        ],
+        "pending_review": []
+      }
     },
     {
-      "id": "T4",
+      "trigger": "T4",
       "status": "skipped",
-      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
-      "observed": {},
-      "summary": "",
-      "skip_reason": "tech P/B series stale (last point 2029-03)",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T4 skipped: data date 2029-03-31 is more than 45 days before 2029-06-30",
+      "values": {}
     },
     {
-      "id": "T5",
-      "status": "not_fired",
-      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
-      "observed": {},
-      "summary": "January-only check",
-      "skip_reason": "",
-      "state": {}
+      "trigger": "T5",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T5 not checked: runs each January from 2029 to 2033.",
+      "values": {}
     },
     {
-      "id": "T6",
-      "status": "not_fired",
-      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
-      "observed": {},
-      "summary": "starts Q4 2030",
-      "skip_reason": "",
-      "state": {}
+      "trigger": "T6",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T6 not started: glide path begins 2030-10-01 (Q4 2030).",
+      "values": {}
     }
   ],
   "targets": {

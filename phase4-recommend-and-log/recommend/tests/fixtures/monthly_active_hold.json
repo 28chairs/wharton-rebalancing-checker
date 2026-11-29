@@ -1,0 +1,169 @@
+{
+  "run_date": "2031-02-28",
+  "data_timestamp": "2031-02-28T16:00:00-05:00",
+  "run_type": "monthly",
+  "holdings": {
+    "cash": 600.0,
+    "positions": {
+      "SPMO": {
+        "shares": 342,
+        "price": 124.0
+      },
+      "QUAL": {
+        "shares": 1979,
+        "price": 54.67
+      },
+      "SGOV": {
+        "shares": 242,
+        "price": 100.71
+      },
+      "MSFT": {
+        "shares": 12,
+        "price": 492.85
+      },
+      "AVGO": {
+        "shares": 13,
+        "price": 312.34
+      },
+      "TSM": {
+        "shares": 13,
+        "price": 353.34
+      },
+      "ANET": {
+        "shares": 24,
+        "price": 174.73
+      },
+      "ADBE": {
+        "shares": 18,
+        "price": 234.79
+      },
+      "NWSA": {
+        "shares": 105,
+        "price": 26.3
+      },
+      "ADSK": {
+        "shares": 12,
+        "price": 251.88
+      },
+      "SHOP": {
+        "shares": 18,
+        "price": 141.78
+      },
+      "FIG": {
+        "shares": 104,
+        "price": 17.73
+      },
+      "SCHL": {
+        "shares": 55,
+        "price": 38.63
+      },
+      "DUOL": {
+        "shares": 10,
+        "price": 155.34
+      }
+    }
+  },
+  "triggers": [
+    {
+      "trigger": "T1",
+      "status": "not_fired",
+      "active": false,
+      "state_changed": false,
+      "reason": "T1 not fired",
+      "values": {
+        "drawdown": 0.03,
+        "above_ma10": true,
+        "stage_after": "normal"
+      }
+    },
+    {
+      "trigger": "T2",
+      "status": "active",
+      "active": true,
+      "state_changed": false,
+      "reason": "T2 active",
+      "values": {
+        "start_month": "2031-01",
+        "end_month": "2031-07"
+      }
+    },
+    {
+      "trigger": "T3",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T3 not checked: no new quarterly fundamentals",
+      "values": {}
+    },
+    {
+      "trigger": "T4",
+      "status": "not_fired",
+      "active": false,
+      "state_changed": false,
+      "reason": "T4 not fired",
+      "values": {
+        "zscore": 1.25,
+        "rise_12m": 0.07
+      }
+    },
+    {
+      "trigger": "T5",
+      "status": "not_scheduled",
+      "active": false,
+      "state_changed": false,
+      "reason": "T5 not checked: runs each January from 2029 to 2033.",
+      "values": {}
+    },
+    {
+      "trigger": "T6",
+      "status": "active",
+      "active": true,
+      "state_changed": false,
+      "reason": "T6 active",
+      "values": {
+        "step": 2,
+        "steps": 10
+      }
+    }
+  ],
+  "targets": {
+    "weights": {
+      "SPMO": 0.2,
+      "QUAL": 0.52,
+      "SGOV": 0.11,
+      "MSFT": 0.0255,
+      "AVGO": 0.02125,
+      "TSM": 0.02125,
+      "ANET": 0.017,
+      "ADBE": 0.02125,
+      "NWSA": 0.01275,
+      "ADSK": 0.01275,
+      "SHOP": 0.01275,
+      "FIG": 0.0085,
+      "SCHL": 0.0085,
+      "DUOL": 0.0085
+    },
+    "base": "glide",
+    "base_weights": {
+      "SPMO": 0.3,
+      "QUAL": 0.42,
+      "SGOV": 0.11,
+      "MSFT": 0.0255,
+      "AVGO": 0.02125,
+      "TSM": 0.02125,
+      "ANET": 0.017,
+      "ADBE": 0.02125,
+      "NWSA": 0.01275,
+      "ADSK": 0.01275,
+      "SHOP": 0.01275,
+      "FIG": 0.0085,
+      "SCHL": 0.0085,
+      "DUOL": 0.0085
+    },
+    "glide_step": {
+      "quarter": 2,
+      "of": 10
+    },
+    "adjustments": []
+  }
+}

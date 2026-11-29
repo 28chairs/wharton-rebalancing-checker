@@ -8,6 +8,10 @@ cd /workspace/wharton/report
 /workspace/venv/bin/python tools/generate_report.py
 ```
 Everything is filled from `/workspace/wharton/backtest/`; Phase 4/5 columns show `[PENDING PHASE 4]` / `[PENDING PHASE 5]`.
+The lead window is **January 1996–September 2026** (`--start` / `--end` default to `1996-01` and `2026-09`).
+Headline CAGR, vol, Sharpe and max drawdown are computed by running the research engine on that window.
+Appendix charts for 1965-07..2026-09 and 2015-11..2026-09 are written under `charts/appendix_*` unless you pass `--no-appendix`.
+Do not re-run or edit `mc_t5.py` / `results_t5_mc.csv`: the Trigger 5 simulation is kept as is (cautious-case 88.7% vs the 95% target).
 
 ## 1. Refresh research data (optional; Phase 5 replaces this step)
 Only if the research fallback itself should be refreshed. Note: re-fetching changes the data window (`yf_close.csv`) and every downstream number.
@@ -40,7 +44,7 @@ column stops with `[schema] ... missing required columns`.
 
 ## 4. Check before pasting into the report
 1. Console JSON: `metrics`, `timeseries`, `decision_log` should all say `phase5` / `phase4`;
-   `consistency_all_match` must be `true` (time series reproduce the metrics table's FULL CAGR and max DD within 0.1 pt).
+   `consistency_all_match` must be `true` (time series reproduce the metrics table's headline 1996–now CAGR and max DD within 0.1 pt).
 2. `grep -c "PENDING PHASE" summary/trigger_summary.md` → should be 0 for the final submission.
 3. Open `charts/*.png`, `summary/trigger_summary.html`, `summary/limits.html`, `exports/report_tables.xlsx`.
 4. `exports/provenance.csv` lists the exact file and timestamp behind every number: cite it in the appendix.
@@ -51,4 +55,4 @@ column stops with `[schema] ... missing required columns`.
 - `charts/`: growth.png, drawdown.png, sgov_weight.png
 - `summary/`: trigger_summary.md/.html (one page), limits.md/.html
 
-Other options: `--out DIR` (write elsewhere), `--start/--end YYYY-MM` (window for the research-engine time series and derived log).
+Other options: `--out DIR` (write elsewhere), `--start/--end YYYY-MM` (window for the research-engine time series, derived log, and lead charts; defaults are 1996-01 and 2026-09). Examples: `--start 1965-07 --end 2026-09` for the full-history reference, or `--start 2015-11 --end 2026-09` for the real-ETF window. `--no-appendix` skips the secondary chart folders.

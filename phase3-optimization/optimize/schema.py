@@ -18,6 +18,7 @@ class T3Name:
     """One growth-sleeve name's Trigger 3 result (PRD §4 T3)."""
     fails: int                 # number of the 3 tests failed (0..3)
     confirmed: bool = False    # PRD §4 T3 gate / §8: a person confirmed it is not a one-time item
+    cut_fraction: Optional[float] = None  # optional per-name override (Phase 2 T3Cut.cut_fraction)
 
 
 @dataclass
@@ -41,7 +42,7 @@ class TriggerStates:
     t3: dict = field(default_factory=dict)      # name -> T3Name
     # T4: True while trimmed (fired z>2 & +25%; held until z<0.5).
     t4_active: bool = False
-    # T6: None -> derive from as_of (calendar rule). Phase 2 may pass an explicit step 0..9.
+    # T6: None -> derive from as_of (calendar rule). Phase 2 may pass an explicit step 0..N (N = glide_total_steps(), 10 by default).
     t6_step: Optional[int] = None
     # Free-form trigger input values from Phase 2, echoed into the log untouched.
     inputs: dict = field(default_factory=dict)

@@ -3,12 +3,13 @@
 Application order (PRD §5 priority + conflict rules; optimized-triggers.md §1 conflict
 rules; backtest/engine.py):
   1. T6 glide sets the base mix (calendar).
+  1b. [mode "prd_literal", default] T1 sets the SGOV level here (PRD §5 "after 6 and 1").
   2. T4 trim and T3 halving cut growth names; per name the LARGER cut applies once
      (PRD §5 "Overlapping cuts"). Proceeds -> QUAL.
   3. T2 shifts 10 points SPMO -> QUAL (MV tilt logged only).
-  4. T1 sets SGOV = max(glide SGOV, tier SGOV) and scales SPMO/QUAL/growth pro-rata.
-(T5 is a dollar transfer, see transfer.py.) With cfg["t1_scaling"] = "before_shifts"
-step 4 runs right after step 1 instead (alternative reading of PRD §5, see README).
+  4. [mode "backtest"] T1 runs here instead, scaling the shifted equities.
+T1 always sets SGOV = max(glide SGOV, tier SGOV) and scales SPMO/QUAL/growth pro-rata.
+T5 is a dollar transfer, see transfer.py.
 """
 from __future__ import annotations
 
@@ -25,22 +26,48 @@ def _qidx(year: int, quarter: int) -> int:
     return year * 4 + (quarter - 1)
 
 
+T6_CONVENTIONS = ("ten_step", "nine_step_ends_q4_2032", "backtest")
+
+
+def _t6_conv(cfg: dict) -> str:
+    conv = cfg["t6_convention"]
+    if conv not in T6_CONVENTIONS:
+        hint = " ('prd_sample' was renamed 'nine_step_ends_q4_2032')" if conv == "prd_sample" else ""
+        raise ValueError(f"unknown t6_convention {conv!r}; use one of {T6_CONVENTIONS}{hint}")
+    return conv
+
+
 def glide_total_steps(cfg: dict | None = None) -> int:
+    """Number of quarterly steps from base to the end mix.
+
+    span = quarters from the glide start (2030Q4) to the end quarter (2033Q1) = 9.
+      "ten_step" (default): moves in 2030Q4, 2031Q1, ..., 2032Q4 AND 2033Q1 -> span + 1 = 10
+      "nine_step_ends_q4_2032", "backtest": span = 9
+    """
     cfg = get_cfg(cfg)
-    return _qidx(*cfg["t6_end"]) - _qidx(*cfg["t6_start"])  # 2030Q4 -> 2033Q1 = 9 quarters
+    span = _qidx(*cfg["t6_end"]) - _qidx(*cfg["t6_start"])
+    return span + 1 if _t6_conv(cfg) == "ten_step" else span
 
 
 def glide_step(as_of: date, cfg: dict | None = None) -> int:
-    """Quarters elapsed since the glide start, clipped to [0, total].
+    """Glide step 0..N for the calendar quarter containing `as_of` (fraction = step/N).
 
-    Quarter of `as_of` = calendar quarter containing the date. 2030Q4 -> 0 (start
-    point = base mix), 2031Q1 -> 1, ..., 2033Q1 (January 2033) -> 9 = end mix.
-    Matches backtest/results2.py & mc_t5.py (a = (m - 33)/27 monthly, start month 33 =
-    Oct 2030, end month 60 = Jan 2033) at each quarter start.
+    cfg["t6_convention"]:
+      "ten_step" (default, coordinator decision 2026-11-29; PRD §4 T6 "by January 2033"):
+          N = 10, +1/10 of the base->end gap per quarter. 2030Q4 -> 1 (first move),
+          2031Q1 -> 2, ..., 2032Q4 -> 9, 2033Q1 (January 2033) -> 10 = 10/50/5/35.
+      "nine_step_ends_q4_2032" (formerly "prd_sample"): N = 9. 2030Q4 -> 1, 2031Q1 -> 2,
+          ..., 2032Q4 -> 9 = end mix (one quarter early).
+      "backtest": N = 9. 2030Q4 -> 0 (no move), 2031Q1 -> 1, ..., 2033Q1 -> 9. Matches
+          backtest/results2.py & mc_t5.py (a = (m - 33)/27, month 33 = Oct 2030,
+          month 60 = Jan 2033) at each quarter start.
     """
     cfg = get_cfg(cfg)
     q = _qidx(as_of.year, (as_of.month - 1) // 3 + 1)
-    return max(0, min(glide_total_steps(cfg), q - _qidx(*cfg["t6_start"])))
+    elapsed = q - _qidx(*cfg["t6_start"])
+    if _t6_conv(cfg) != "backtest":
+        elapsed += 1
+    return max(0, min(glide_total_steps(cfg), elapsed))
 
 
 def sleeves_of(weights: dict) -> dict:
@@ -106,10 +133,11 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
         steps.append(Step("T6", f"glide step {step} of {total} toward 10/50/5/35: "
                           f"SPMO {s['SPMO']:.2%} / QUAL {s['QUAL']:.2%} / growth {s['GROWTH']:.2%} / SGOV {s['SGOV']:.2%}", dict(w)))
 
-    if cfg["t1_scaling"] == "before_shifts" and states.t1_tier:
+    mode = cfg["equity_adjustment_mode"]
+    if mode not in ("prd_literal", "backtest"):
+        raise ValueError(f"unknown equity_adjustment_mode {mode!r}")
+    if mode == "prd_literal" and states.t1_tier:
         w = _apply_t1(w, states.t1_tier, cfg, steps, notes)
-    elif cfg["t1_scaling"] not in ("after_shifts", "before_shifts"):
-        raise ValueError(f"unknown t1_scaling {cfg['t1_scaling']!r}")
 
     # 2. T4 + T3 growth cuts (larger cut once per name)
     t4f = cfg["t4_trim_fraction"] if states.t4_active else 0.0
@@ -119,7 +147,12 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
             raise ValueError(f"T3 name {name!r} is not a growth-sleeve name")
         if r.fails >= cfg["t3_min_fails"]:
             if r.confirmed:
-                t3f[name] = cfg["t3_cut_fraction"]
+                if r.cut_fraction is not None:
+                    t3f[name] = r.cut_fraction
+                elif r.fails >= 3:
+                    t3f[name] = cfg["t3_cut_fraction_all_three"]
+                else:
+                    t3f[name] = cfg["t3_cut_fraction"]
             else:
                 notes.append(f"T3 {name}: {r.fails} of 3 fail but NOT human-confirmed; no cut (PRD §4 T3 gate)")
     if t4f:
@@ -160,7 +193,7 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
         steps.append(Step("T2", f"SPMO {b_s:.2%} -> {w['SPMO']:.2%}, QUAL {b_q:.2%} -> {w['QUAL']:.2%} (fixed {cfg['t2_shift']:.0%} shift, 6-month hold)", dict(w)))
 
     # 4. T1
-    if cfg["t1_scaling"] == "after_shifts" and states.t1_tier:
+    if mode == "backtest" and states.t1_tier:
         w = _apply_t1(w, states.t1_tier, cfg, steps, notes)
 
     w = {k: (0.0 if abs(v) < 1e-15 else v) for k, v in w.items()}

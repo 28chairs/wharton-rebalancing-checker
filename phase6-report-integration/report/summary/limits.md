@@ -1,6 +1,6 @@
 # Limits of the rebalancing checker evidence
 
-Generated 2026-11-29 11:58 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
+Generated 2026-11-29 12:07 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
 
 ## Data
 - **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
@@ -12,22 +12,27 @@ Generated 2026-11-29 11:58 PT from: metrics **research-fallback**, Monte Carlo *
 ## Look-ahead and overfitting
 - Parameters were swept in-sample (1965-07..1999-12) and checked out-of-sample (2000-01..2026-09), choosing stable ranges rather than single best points. That reduces overfitting but cannot remove it: 61 years contain only about 8 major bear markets.
 - Swept configurations: 133 (plus the baseline) in the main sweep + 40 T1-defend settings. Every extra configuration tried raises the chance that the best one looks good by luck.
-- T4 fired in only 6 state changes over the full period, so its evidence rests on a handful of episodes (mainly 1999–2000).
+- T4 fired in only 2 state changes in HEADLINE 1996-01..2026-09 (6 over FULL 1965-07..2026-09), so its evidence rests on a handful of episodes (mainly 1999–2000).
 - Checker reproduction of these research numbers: [PENDING PHASE 5].
 
 ## Bull-market lag (the cost of defending)
 - In the real-ETF window (2015-11..2026-09) the optimized set trailed the baseline by 1.5% CAGR a year with the QQQ proxy sleeve and 1.6% with the actual basket, for a smaller drawdown.
 - V-shaped rebounds: 2009 momentum crash period return 33.8% optimized vs 46.1% baseline; COVID 2020 18.4% vs 24.4%.
-- Turnover rises from 0.09 to 0.81 per year.
+- Turnover in HEADLINE 1996-01..2026-09 rises from 0.10 to 0.78 per year.
 
 ## Costs and taxes
 - Trading cost is a flat 5 bps of dollars traded. Bid-ask spreads on the smaller sleeve names, and market impact in stressed months, could be higher.
 - Taxes are ignored, as the case allows ("teams do not need to account for personal income taxes, capital gains taxes"). In a real taxable account the extra T1 turnover would realize gains.
 
 ## Regime risk
-- The evidence is mostly from US large caps in 1965–2026. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
+- The report leads with HEADLINE 1996-01..2026-09. The full-history reference is FULL 1965-07..2026-09; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
 - Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
 - Trigger 5 coverage: with Section B's support the reserve was funded in 94.2% of resampled paths at a 2% reserve yield, but only 88.7% if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
+
+## Appendix windows
+- Lead charts (`charts/growth.png`, `drawdown.png`, `sgov_weight.png`) use the default window HEADLINE 1996-01..2026-09.
+- Full-history charts (1965-07..2026-09) and real-ETF charts (2015-11..2026-09) are written to `charts/appendix_full_1965-2026/` and `charts/appendix_etf_2015-2026/` unless `--no-appendix` is set.
+- To make either window the lead, rerun with `--start 1965-07 --end 2026-09` or `--start 2015-11 --end 2026-09`.
 
 ## Competition constraints (case.txt, ips.txt)
 - Contributions: $300,000 at the start of 2027 (Section A) and $150,000 at the start of 2028 (Section B); no other additions or withdrawals before 2033.

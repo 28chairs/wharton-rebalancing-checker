@@ -21,13 +21,13 @@ This repository holds the plans and code for our team's automated rebalancing ch
 ## The six optimized triggers (in priority order)
 
 1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. In January 2033 only, it moves min(shortfall, B) from B to A, taking SGOV first.
-2. **T6 Glide path:** starting in Q4 2030, the targets move linearly to SPMO 10 / QUAL 50 / growth 5 / SGOV 35 by January 2033.
+2. **T6 Glide path:** starting in Q4 2030, the targets move in 10 equal quarterly steps to SPMO 10 / QUAL 50 / growth 5 / SGOV 35. Q4 2030 is the first move, and January 2033 lands exactly on that mix.
 3. **T1 Correction:** when the S&P 500 closes a month 10% or more below its 52-week high, SGOV goes to 35%. At 15% or more below, it goes to 50%. The checker redeploys at the first month-end close above the 10-month moving average.
 4. **T4 Tech valuation:** fires when tech's price-to-book relative to the market has a z-score above 2 and has risen more than 25% in 12 months. The growth sleeve is trimmed from 20% to 10% into QUAL, and it's restored when z falls below 0.5.
 5. **T2 Momentum:** fires when SPMO trails the S&P 500 three months in a row by at least 1.5% in total. The checker shifts 10 points from SPMO to QUAL for 6 months. A mean-variance tilt, capped at 10 points, is logged alongside.
 6. **T3 Fundamentals:** fires when a sleeve stock fails 2 of 3 tests: EPS down 10%, ROE down 3 points, or Debt/EBITDA up 0.5×. After a person confirms the cause, the position is halved into QUAL.
 
-In the backtest (Section B proxy, 1965–2026), the triggers raised the Sharpe ratio from 0.55 to 0.62 and cut the maximum drawdown from −46.7% to −30.7%, compared with quarterly rebalancing alone. Full details are in [`docs/`](docs/).
+In the headline backtest (Section B proxy, January 1996–September 2026), the optimized triggers kept CAGR at 12.4% vs 12.4% for quarterly rebalancing alone, raised the Sharpe ratio from 0.69 to 0.78, and cut the maximum drawdown from −46.7% to −30.7%. Over the full-history reference (1965–2026) CAGR was 12.5% vs 12.4%, Sharpe rose from 0.55 to 0.62, and the maximum drawdown cut was the same (−46.7% to −30.7%). Full details are in [`docs/`](docs/).
 
 ## Layout
 
@@ -38,7 +38,7 @@ In the backtest (Section B proxy, 1965–2026), the triggers raised the Sharpe r
 | [`phase3-optimization/`](phase3-optimization/) | 3. Optimization | `optimize` package: T2 shift and mean-variance tilt, T4 trim, T6 glide, T1 SGOV levels, T5 transfer, weight checks. |
 | [`phase4-recommend-and-log/`](phase4-recommend-and-log/) | 4. Recommendations and log | `recommend` package: trade list, plain-English reasons, append-only decision log, approval step. |
 | [`phase5-backtesting/`](phase5-backtesting/) | 5. Backtesting | `research-backtest/`: the research backtest scripts and result CSVs. Validation of the built checker will go here too. |
-| [`phase6-report-integration/`](phase6-report-integration/) | 6. Report integration | `report/`: `tools/generate_report.py` builds CSV, Markdown, HTML and XLSX exports, the charts, a one-page trigger summary, the limits section, and `RUNBOOK.md`. It runs on the research backtest until Phases 4 and 5 land. |
+| [`phase6-report-integration/`](phase6-report-integration/) | 6. Report integration | `report/`: `tools/generate_report.py` builds CSV, Markdown, HTML and XLSX exports, the charts, a one-page trigger summary, the limits section, and `RUNBOOK.md`. The report leads with January 1996–September 2026. It runs on the research backtest until Phases 4 and 5 land. |
 | [`docs/`](docs/) | Specs | PRD, market research, optimized triggers, portfolios, and the original brainstorm. |
 
 ## Setup
@@ -82,6 +82,13 @@ python tools/generate_report.py
 ```
 
 **Note:** some modules still point to the team's shared working folder, `/workspace/wharton/...`, for cached data. Running them elsewhere means changing those paths. Raw downloaded data isn't committed.
+
+## Changes
+
+- **Nov 29, 2026 — report window:** The Phase 6 report now leads with January 1996–September 2026. Headline figures, computed by running the research engine on that window (not typed in): optimized CAGR 12.4%, Sharpe 0.78, max drawdown −30.7%; baseline 12.4%, 0.69, −46.7%; original 12.0%, 0.67, −46.4%. The 1965–2026 run remains the full-history reference (optimized CAGR 12.5%, Sharpe 0.62, max drawdown −30.7%; baseline 12.4%, 0.55, −46.7%). The 2015+ real-ETF window is an appendix view, not the lead.
+- **Trigger 5 Monte Carlo unchanged:** the cautious-case result stays at 88.7%, short of the 95% target. The simulation was not re-run or edited.
+- **Trigger 6 glide:** 10 equal quarterly steps from Q4 2030 (first move) to January 2033 (lands exactly on 10/50/5/35).
+- **Phase 2 / Phase 3 split:** Phase 2 emits trigger states only (fired or not, with values and state). Phase 3 owns the target weights and conflict resolution.
 
 ---
 

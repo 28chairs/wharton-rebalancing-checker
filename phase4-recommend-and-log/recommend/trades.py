@@ -75,8 +75,7 @@ def build_trade_plan(run: RunInput, *, min_trade_usd: float = 0.0, fractional: b
     Rounding: target shares are FLOORED (whole shares by default) so the plan
     never spends more cash than Section B has (no leverage). Leftover cash is
     reported as residual cash. Trades smaller than ``min_trade_usd`` are skipped.
-    PRD Section 3 "no signal, no trade": a non-quarterly run with no fired or
-    active trigger produces no trades.
+    PRD Section 3 "no signal, no trade": see ``RunInput.trades_due``.
     """
     h = run.holdings
     total = h.market_value
@@ -84,9 +83,10 @@ def build_trade_plan(run: RunInput, *, min_trade_usd: float = 0.0, fractional: b
     investable = total - transfer
     w = run.targets.weights
 
-    if run.run_type != "quarterly" and not run.driving:
+    if not run.trades_due():
         return TradePlan(total, investable, h.cash, h.cash, transfer, [],
-                         no_trade_reason="No signal, no trade: no trigger fired and this is not a quarter-end run.")
+                         no_trade_reason="No signal, no trade: not a quarter-end run and no trigger "
+                                         "changed state.")
 
     tickers = list(dict.fromkeys(list(w.keys()) + list(h.positions.keys())))
     price = {tk: h.price(tk) for tk in tickers}

@@ -2,6 +2,15 @@
 
 | config | period | CAGR | Vol | Sharpe | Sortino | Max DD | Calmar | Turnover/yr | Events |
 |---|---|---|---|---|---|---|---|---|---|
+| Baseline (quarterly rebalance only) | HEADLINE 1996-01..2026-09 | 12.4% | 15.5% | 0.69 | 1.06 | −46.7% | 0.27 | 0.10 | 0 |
+| T1 original (deploy SGOV, scaled 10-15%) | HEADLINE 1996-01..2026-09 | 12.4% | 15.8% | 0.68 | 1.04 | −48.3% | 0.26 | 0.14 | 23 |
+| T1 optimized (defensive tiers + SMA re-entry) | HEADLINE 1996-01..2026-09 | 12.4% | 13.6% | 0.76 | 1.21 | −36.0% | 0.34 | 0.67 | 28 |
+| T2 original (3 mo, shift 17.5 pts, exit on reversal) | HEADLINE 1996-01..2026-09 | 12.1% | 15.4% | 0.67 | 1.03 | −47.6% | 0.25 | 0.30 | 20 |
+| T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold) | HEADLINE 1996-01..2026-09 | 12.3% | 15.4% | 0.69 | 1.06 | −46.1% | 0.27 | 0.24 | 24 |
+| T4 original (z>2, trim 50%, exit z<1) | HEADLINE 1996-01..2026-09 | 12.3% | 15.3% | 0.69 | 1.06 | −44.2% | 0.28 | 0.12 | 4 |
+| T4 optimized (z>2 & +25% rel. multiple, trim 50%, exit z<0.5) | HEADLINE 1996-01..2026-09 | 12.4% | 15.2% | 0.70 | 1.08 | −43.3% | 0.29 | 0.11 | 2 |
+| Combined original (T1+T2+T4) | HEADLINE 1996-01..2026-09 | 12.0% | 15.5% | 0.67 | 1.01 | −46.4% | 0.26 | 0.37 | 44 |
+| Combined optimized (T1+T2+T4) | HEADLINE 1996-01..2026-09 | 12.4% | 13.2% | 0.78 | 1.24 | −30.7% | 0.40 | 0.78 | 50 |
 | Baseline (quarterly rebalance only) | FULL 1965-07..2026-09 | 12.4% | 15.6% | 0.55 | 0.83 | −46.7% | 0.27 | 0.09 | 0 |
 | Baseline (quarterly rebalance only) | IS 1965-07..1999-12 | 14.6% | 16.1% | 0.54 | 0.82 | −43.3% | 0.34 | 0.09 | 0 |
 | Baseline (quarterly rebalance only) | OOS 2000-01..2026-09 | 9.6% | 15.0% | 0.56 | 0.84 | −46.7% | 0.21 | 0.10 | 0 |

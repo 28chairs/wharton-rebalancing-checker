@@ -1,7 +1,9 @@
 # PRD: Automated Rebalancing Checker, Section B
 
 **Client:** Laura Gao · **Team:** Wharton Global High School Investment Competition 2026–27
-**Status:** Draft v2 (adds the implementation roadmap) · **Source for the trigger rules:** `optimized-triggers.md` and `trigger-market-research.md`
+**Status:** Draft v3 · **Source for the trigger rules:** `optimized-triggers.md` and `trigger-market-research.md`
+
+**v3 change note (Nov 29, 2026):** The Phase 6 report and the Phase 5 headline comparison now lead with January 1996–September 2026, not the full 1965–2026 history or the 2015+ real-ETF window. Those two windows remain available as reference or appendix views. Headline 1996–now figures below were computed by running the research backtest engine; they were not typed in. The Trigger 5 Monte Carlo (cautious-case 88.7% vs the 95% target) is unchanged. Trigger 6 moves in 10 equal quarterly steps: Q4 2030 is the first move, and January 2033 lands exactly on 10/50/5/35. Phase 2 emits trigger states only; Phase 3 owns weights and conflict resolution.
 
 ---
 
@@ -42,7 +44,7 @@ The growth sleeve is split into two slices:
 - **Action:** raise SGOV to **35%** of Section B. Fund it pro-rata from SPMO, QUAL and the growth sleeve.
 - **Escalation:** at a month-end close 15% or more below the 52-week high, raise SGOV to **50%**.
 - **Redeploy:** on the first month-end close above the S&P 500's **10-month moving average**, return SGOV to its target weight. Buy back the equity holdings at their target weights.
-- **Reason:** in the backtest this cut Section B's worst drawdown from about −47% to about −31%. The cost is that it lags in quick rebounds.
+- **Reason:** in the January 1996–September 2026 headline backtest this cut Section B's worst drawdown from −46.7% to −30.7% and raised the Sharpe ratio from 0.69 to 0.78, with about the same 12.4% CAGR. The cost is that it lags in quick rebounds. Over the full 1965–2026 history the drawdown cut is the same (−46.7% to −30.7%) and Sharpe rises from 0.55 to 0.62.
 
 ### Trigger 2: Momentum underperformance
 - **Condition:** SPMO trails the S&P 500 in **three consecutive months**, with a total shortfall of at least **1.5%**.
@@ -70,8 +72,8 @@ The growth sleeve is split into two slices:
 - The two sections keep separate books. This is a transfer, not a merge.
 
 ### Trigger 6: Glide path to a conservative mix
-- **Start:** Q4 2030.
-- **Path:** move linearly each quarter from the current targets to **SPMO 10 / QUAL 50 / growth 5 / SGOV 35** by **January 2033**.
+- **Start:** Q4 2030 (the first move).
+- **Path:** move in **10 equal quarterly steps** from the current targets to **SPMO 10 / QUAL 50 / growth 5 / SGOV 35**. January 2033 lands exactly on that end mix.
 
 ## 5. Priority when several triggers fire
 
@@ -110,7 +112,7 @@ Run: 2031-01-02  |  Section B value: $___  |  Triggers fired: T6, T2
 Trade                    From -> To weight   Amount    Reason
 Sell SPMO                30% -> 20%          $___      T2: SPMO trailed S&P 3 months, -1.8% total
 Buy QUAL                 45% -> 55%          $___      T2 shift (6 months, ends 2031-07)
-Glide step               ...                 ...       T6: quarter 2 of 9 toward 10/50/5/35
+Glide step               ...                 ...       T6: quarter 2 of 10 toward 10/50/5/35
 Not fired: T1 (S&P -4% from high), T3 (no 2-of-3 fails), T4 (z = 1.2), T5 (watch: A at 98% of path)
 ```
 
@@ -174,17 +176,17 @@ flowchart LR
   - **Rule functions:** T1–T6, using the exact Section 4 thresholds.
   - **Config file:** thresholds live in one file, such as `-10%` and `-15%`, the 10-month MA, 3 months / 1.5%, 2-of-3, z > 2 and +25%, z < 0.5, 95% of path, \$458,112, and the Q4 2030 start. Nothing is hard-coded.
   - **State tracking:** T1 defensive/redeploy, T2 six-month hold, T4 trim/restore.
-  - **Priority and conflict resolver:** follows Section 5.
+  - **States only:** this phase emits whether each trigger fired, its input values, and its state (for example T1 defensive/redeploy, T2 six-month hold, T4 trim/restore). It does not set target weights. Weights and conflict resolution belong to Phase 3.
   - **Unit tests:** at least one firing case and one non-firing case per trigger, plus edge cases at the exact thresholds.
 - **Depends on:** Phase 1 data formats. Fixtures can be built before the live data exists.
 - **Rough effort:** 4–5 days.
 
 ### Phase 3: Optimization module
-- **Goal:** turn fired triggers into target weights.
+- **Goal:** turn fired triggers into target weights. This phase owns the weights and the Section 5 conflict rules.
 - **Deliverables:**
   - **T2 shift:** the fixed 10-point SPMO-to-QUAL shift, plus a two-asset mean-variance tilt from trailing returns. The tilt is logged alongside the shift and capped at 10 points.
   - **T4 trim:** cut the sleeve from 20% to 10%, pro-rata across both slices, with the proceeds going to QUAL. Restore below z = 0.5.
-  - **T6 glide path:** a linear quarterly step from current targets to 10/50/5/35, from Q4 2030 to January 2033.
+  - **T6 glide path:** 10 equal quarterly steps from current targets to 10/50/5/35. Q4 2030 is the first move; January 2033 lands exactly on the end mix.
   - **T1 SGOV levels:** 35% or 50%, funded pro-rata. When the glide path also sets SGOV, take the higher level.
   - **T5 transfer:** the reserve projection and min(shortfall, B), funded from SGOV first.
   - **Weight checks:** weights sum to 100%, nothing negative, sleeve names capped at 3%, no leverage.
@@ -206,20 +208,21 @@ flowchart LR
 - **Goal:** prove that the built checker reproduces the research results.
 - **Deliverables:**
   - **Episode replays:** 2008 GFC, the 2009 momentum crash, 2020 COVID, the 2022 rate shock, and other historical momentum crashes, with trades and drawdowns compared against the research document.
-  - **Full-period run (1965–2026 proxy):** baseline vs original vs optimized. Target: match the research figures within rounding (optimized CAGR 12.5%, Sharpe 0.62, max drawdown −30.7%; baseline 12.4%, 0.55, −46.7%).
-  - **Out-of-sample checks:** 2000–2026, and the real-ETF window from November 2015 to September 2026.
+  - **Headline run (January 1996–September 2026):** this is the window the Phase 6 report leads with. Baseline vs original vs optimized. Target: match the research figures within rounding (optimized CAGR 12.4%, Sharpe 0.78, max drawdown −30.7%; baseline 12.4%, 0.69, −46.7%; original 12.0%, 0.67, −46.4%).
+  - **Full-history reference (1965–2026 proxy):** keep as a secondary check, not the report lead. Research figures: optimized CAGR 12.5%, Sharpe 0.62, max drawdown −30.7%; baseline 12.4%, 0.55, −46.7%.
+  - **Out-of-sample checks:** 2000–2026, and the real-ETF window from November 2015 to September 2026 (appendix, not the report lead).
   - **Rolling windows:** 5-year windows and Trigger 5 Monte Carlo coverage, including the cautious case.
   - **Variance write-up:** an explanation of any gap from the research numbers.
 - **Depends on:** Phase 4. It also needs Phase 1's historical proxy series.
 - **Rough effort:** 4–5 days.
 
 ### Phase 6: Report integration
-- **Goal:** report-ready material for the competition submission.
+- **Goal:** report-ready material for the competition submission. The report leads with January 1996–September 2026. The 1965–2026 full history and the 2015+ real-ETF window are optional secondary or appendix views.
 - **Deliverables:**
-  - **Exports:** the decision log and metrics as CSV and formatted tables.
-  - **Charts:** growth, drawdown and SGOV weight over time.
+  - **Exports:** the decision log and metrics as CSV and formatted tables, including the computed 1996–now headline figures and the 1965–2026 full-history reference.
+  - **Charts:** growth, drawdown and SGOV weight over time, defaulting to January 1996–September 2026.
   - **Trigger write-up:** a one-page summary for the report, with each trigger's rule, its reason, and its backtest evidence.
-  - **Limits section:** bull-market lag, month-end blind spots, the Trigger 3 and 4 data limits, and Trigger 5 coverage.
+  - **Limits section:** bull-market lag, month-end blind spots, the Trigger 3 and 4 data limits, and Trigger 5 coverage (the cautious-case 88.7% result and the 95% target are left as is).
   - **Rerun process:** a simple run-book for refreshing the numbers before submission.
 - **Depends on:** Phases 4 and 5.
 - **Rough effort:** 2–3 days.

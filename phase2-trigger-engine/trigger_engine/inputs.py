@@ -28,11 +28,12 @@ def _date(v) -> Optional[dt.date]:
 
 @dataclass(frozen=True)
 class MarketInputs:
-    """S&P 500 month-end data for T1 (index level, e.g. ^GSPC)."""
-    sp500_close: Optional[float]        # month-end close
-    sp500_52w_high: Optional[float]     # 52-week high as of that close (252 trading days in research)
-    sp500_ma10: Optional[float]         # 10-month moving average of month-end closes
-    data_date: Optional[dt.date] = None  # date of the close
+    """S&P 500 month-end data for T1 (index level, ^GSPC). Names follow DATA_FORMATS.md v1.1."""
+    t1_sp500_close: Optional[float]     # month-end close
+    sp500_52w_high: Optional[float]     # 52-week high as of that close (252 trading days)
+    t1_sma10: Optional[float]           # 10-month simple MA of month-end closes (incl. this month)
+    asof_date: Optional[dt.date] = None  # last trading date in the month
+    t1_sp500_dd: Optional[float] = None  # POSITIVE drawdown (0.10 = 10% below high); derived from close/high if None
 
 
 @dataclass(frozen=True)
@@ -58,15 +59,17 @@ class FundamentalsInput:
     debt_ebitda_latest: Optional[float]
     debt_ebitda_year_ago: Optional[float]
     period_end: Optional[dt.date] = None
+    basis: str = "annual"                    # "annual" (fires T3) or "quarterly_yoy" (early warning only)
 
 
 @dataclass(frozen=True)
 class TechValuationInputs:
-    """Tech-vs-market relative price-to-book (T4). Levels, not logs."""
-    rel_pb_zscore: Optional[float]
-    rel_pb: Optional[float]
-    rel_pb_12m_ago: Optional[float]
-    data_date: Optional[dt.date] = None
+    """Tech-vs-market relative price-to-book (T4), French months only (no nowcast)."""
+    t4_relpb_z: Optional[float]                 # 10-year z-score of log relative P/B
+    rel_pb: Optional[float] = None              # level
+    rel_pb_12m_ago: Optional[float] = None      # level 12 months earlier
+    asof_date: Optional[dt.date] = None
+    t4_relpb_d12: Optional[float] = None        # 12-month change in LOGS; used if given, else ln(rel_pb/rel_pb_12m_ago)
 
 
 @dataclass(frozen=True)
@@ -74,7 +77,7 @@ class HoldingsInputs:
     """Current dollar values. Section A is a single read-only total (T5 input)."""
     section_b: Mapping[str, float]      # ticker -> dollars (SPMO, QUAL, SGOV, sleeve names)
     section_a_total: Optional[float]
-    data_date: Optional[dt.date] = None
+    asof_date: Optional[dt.date] = None
 
     @property
     def section_b_total(self) -> float:
@@ -83,10 +86,12 @@ class HoldingsInputs:
 
 @dataclass(frozen=True)
 class CheckerInputs:
-    as_of: dt.date                                          # month-end data date of this run
+    as_of: dt.date                                          # calendar month-end of the data month
+    month_complete: bool = True                             # False => no rule may fire (DATA_FORMATS.md)
     market: Optional[MarketInputs] = None                   # T1
     momentum: Optional[MomentumInputs] = None               # T2
-    fundamentals: Optional[Mapping[str, FundamentalsInput]] = None  # T3: only names with NEW data this run
+    fundamentals: Optional[Mapping[str, FundamentalsInput]] = None  # T3: annual fiscal-year figures (fire)
+    fundamentals_quarterly: Optional[Mapping[str, FundamentalsInput]] = None  # T3 early warning only (logged)
     t3_reviews: Mapping[str, bool] = field(default_factory=dict)    # T3 gate: True = person confirmed no one-time item; False = one-time item, do not act
     tech: Optional[TechValuationInputs] = None              # T4
     holdings: Optional[HoldingsInputs] = None               # T5 (and Phase 4 trade sizing)
@@ -105,24 +110,35 @@ class CheckerInputs:
 
     @classmethod
     def from_dict(cls, d: dict) -> "CheckerInputs":
-        m = d.get("market")
-        mo = d.get("momentum")
-        f = d.get("fundamentals")
-        t = d.get("tech")
-        h = d.get("holdings")
+        """Accepts the v1.1 names; the pre-Phase-1 names (sp500_close, sp500_ma10,
+        rel_pb_zscore, data_date) are read as aliases."""
+        def g(x, *names):
+            for n in names:
+                if x.get(n) is not None:
+                    return x[n]
+            return None
+
+        def fund(m):
+            return {k: FundamentalsInput(v.get("eps_latest", v.get("eps")), v.get("eps_year_ago", v.get("eps_prior")),
+                                         v.get("roe_latest", v.get("roe")), v.get("roe_year_ago", v.get("roe_prior")),
+                                         v.get("debt_ebitda_latest", v.get("debt_ebitda")),
+                                         v.get("debt_ebitda_year_ago", v.get("debt_ebitda_prior")),
+                                         _date(v.get("period_end")), v.get("basis", "annual"))
+                    for k, v in m.items()} if m else None
+        m, mo, t, h = d.get("market"), d.get("momentum"), d.get("tech"), d.get("holdings")
         return cls(
             as_of=_date(d["as_of"]),
-            market=MarketInputs(m.get("sp500_close"), m.get("sp500_52w_high"), m.get("sp500_ma10"),
-                                _date(m.get("data_date"))) if m else None,
+            month_complete=bool(d.get("month_complete", True)),
+            market=MarketInputs(g(m, "t1_sp500_close", "sp500_close"), g(m, "sp500_52w_high"),
+                                g(m, "t1_sma10", "sp500_ma10"), _date(g(m, "asof_date", "data_date")),
+                                g(m, "t1_sp500_dd")) if m else None,
             momentum=MomentumInputs(list(mo["spmo_returns"]), list(mo["sp500_returns"]),
                                     list(mo["months"]) if mo.get("months") else None) if mo else None,
-            fundamentals={k: FundamentalsInput(v.get("eps_latest"), v.get("eps_year_ago"), v.get("roe_latest"),
-                                               v.get("roe_year_ago"), v.get("debt_ebitda_latest"),
-                                               v.get("debt_ebitda_year_ago"), _date(v.get("period_end")))
-                          for k, v in f.items()} if f else None,
+            fundamentals=fund(d.get("fundamentals")),
+            fundamentals_quarterly=fund(d.get("fundamentals_quarterly")),
             t3_reviews=dict(d.get("t3_reviews") or {}),
-            tech=TechValuationInputs(t.get("rel_pb_zscore"), t.get("rel_pb"), t.get("rel_pb_12m_ago"),
-                                     _date(t.get("data_date"))) if t else None,
+            tech=TechValuationInputs(g(t, "t4_relpb_z", "rel_pb_zscore"), g(t, "rel_pb"), g(t, "rel_pb_12m_ago"),
+                                     _date(g(t, "asof_date", "data_date")), g(t, "t4_relpb_d12")) if t else None,
             holdings=HoldingsInputs(dict(h["section_b"]), h.get("section_a_total"),
-                                    _date(h.get("data_date"))) if h else None,
+                                    _date(g(h, "asof_date", "data_date"))) if h else None,
         )

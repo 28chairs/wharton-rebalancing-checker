@@ -66,75 +66,73 @@
   },
   "triggers": [
     {
-      "id": "T1",
+      "trigger": "T1",
       "status": "not_fired",
-      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
-      "observed": {
-        "sp500_drawdown_pct": -5.0,
-        "above_10m_ma": true
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T1 not fired",
+      "values": {
+        "drawdown": 0.05,
+        "above_ma10": true,
+        "stage_after": "normal"
+      }
     },
     {
-      "id": "T2",
+      "trigger": "T2",
       "status": "not_fired",
-      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
-      "observed": {
+      "active": false,
+      "state_changed": false,
+      "reason": "T2 not fired",
+      "values": {
         "months_trailing": 0,
-        "cum_shortfall_pct": 0.0
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+        "window_months": 3,
+        "total_difference": 0.004
+      }
     },
     {
-      "id": "T3",
+      "trigger": "T3",
       "status": "not_fired",
-      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
-      "observed": {},
-      "summary": "no 2-of-3 fails",
-      "skip_reason": "",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T3 not fired: no 2-of-3 fails",
+      "values": {}
     },
     {
-      "id": "T4",
+      "trigger": "T4",
       "status": "not_fired",
-      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
-      "observed": {
-        "z": 0.7,
-        "rel_pb_12m_change_pct": 2.0
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": false,
+      "state_changed": false,
+      "reason": "T4 not fired",
+      "values": {
+        "zscore": 0.7,
+        "rise_12m": 0.02
+      }
     },
     {
-      "id": "T5",
+      "trigger": "T5",
       "status": "fired",
-      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
-      "observed": {
-        "a_pct_of_path": 88.5,
-        "projected_gap": 41250.0,
-        "reserve": 458112,
-        "section_a": 416862
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": true,
+      "state_changed": true,
+      "reason": "T5 fired",
+      "values": {
+        "year": 2033,
+        "section_a_value": 416862.0,
+        "section_b_value": 245832.94,
+        "reserve": 458112.0,
+        "shortfall": 41250.0,
+        "transfer": 41250.0
+      }
     },
     {
-      "id": "T6",
+      "trigger": "T6",
       "status": "fired",
-      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
-      "observed": {
-        "quarter": 9,
-        "of": 9
-      },
-      "summary": "",
-      "skip_reason": "",
-      "state": {}
+      "active": true,
+      "state_changed": true,
+      "reason": "T6 fired",
+      "values": {
+        "step": 10,
+        "steps": 10
+      }
     }
   ],
   "targets": {
@@ -172,13 +170,17 @@
       "DUOL": 0.0025
     },
     "glide_step": {
-      "quarter": 9,
-      "of": 9
+      "quarter": 10,
+      "of": 10
     },
     "transfer_to_section_a": 41250.0,
     "adjustments": [],
     "notes": {
-      "t5_transfer": "min(shortfall $41,250, B) from SGOV first"
+      "t5_transfer": {
+        "transfer": 41250.0,
+        "shortfall": 41250.0,
+        "fully_funded": true
+      }
     }
   }
 }

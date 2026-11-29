@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from . import config
-from .schema import FUNDAMENTALS, T3_INPUTS
+from .schema import FUNDAMENTALS, T3_INPUTS, T3_BASIS_OFFICIAL, T3_BASIS_EARLY
 from .warnings_ import Warning_
 
 INCOME = {"diluted_eps": "Diluted EPS", "net_income": "Net Income", "ebitda": "EBITDA"}
@@ -79,31 +79,51 @@ def _pair(g: pd.DataFrame, lag_days: tuple[int, int]):
     return cur, None
 
 
+def _side(x, ann):
+    """Per-period metrics plus the reason each one is undefined ('' = defined)."""
+    if x is None:
+        return dict(eps=np.nan, roe=np.nan, lev=np.nan, pe=None, r_eps="no_prior_period",
+                    r_roe="no_prior_period", r_lev="no_prior_period")
+    eps = x.diluted_eps
+    r_eps = "eps_missing" if pd.isna(eps) else ""
+    ni, eq = x.net_income, x.stockholders_equity
+    r_roe = ("net_income_missing" if pd.isna(ni) else "equity_missing" if pd.isna(eq)
+             else "equity_not_positive" if eq <= 0 else "")
+    roe = ni * ann / eq if r_roe == "" else np.nan
+    debt, eb = x.total_debt, x.ebitda
+    r_lev = ("total_debt_missing" if pd.isna(debt) else "ebitda_missing" if pd.isna(eb)
+             else "ebitda_not_positive" if eb <= 0 else "")
+    lev = debt / (eb * ann) if r_lev == "" else np.nan
+    return dict(eps=eps, roe=roe, lev=lev, pe=x.period_end, r_eps=r_eps, r_roe=r_roe, r_lev=r_lev)
+
+
 def t3_inputs(fund: pd.DataFrame) -> pd.DataFrame:
+    """Latest vs a year earlier. Official basis = annual (FY vs prior FY); the quarterly comparison is
+    published only as an early warning. No pass/fail: each test is `evaluable` or `not_evaluable` (+ reason);
+    Phase 2 applies the thresholds and the 2-of-evaluable count."""
     out = []
     for t, g in fund.groupby("ticker", sort=True):
-        for basis, freq, ann in (("quarterly_yoy", "Q", 4.0), ("annual", "A", 1.0)):
+        for basis, freq, ann in ((T3_BASIS_OFFICIAL, "A", 1.0), (T3_BASIS_EARLY, "Q", 4.0)):
             cur, pri = _pair(g[g.freq == freq], (330, 400))
-            r = {"ticker": t, "basis": basis}
             if cur is None:
                 continue
-
-            def m(x):
-                if x is None:
-                    return dict(eps=np.nan, roe=np.nan, lev=np.nan, pe=None)
-                ni, eb = x.net_income * ann, x.ebitda * ann
-                eq = x.stockholders_equity
-                roe = ni / eq if pd.notna(eq) and eq > 0 else np.nan
-                lev = x.total_debt / eb if pd.notna(eb) and eb > 0 else np.nan
-                return dict(eps=x.diluted_eps, roe=roe, lev=lev, pe=x.period_end)
-            a, b = m(cur), m(pri)
-            r.update(period_end=a["pe"], prior_period_end=b["pe"], eps=a["eps"], eps_prior=b["eps"],
-                     eps_change=(a["eps"] / b["eps"] - 1) if pd.notna(b["eps"]) and b["eps"] > 0 and pd.notna(a["eps"]) else np.nan,
-                     roe=a["roe"], roe_prior=b["roe"], roe_change_pts=(a["roe"] - b["roe"]) * 100,
-                     debt_ebitda=a["lev"], debt_ebitda_prior=b["lev"],
-                     debt_ebitda_change=a["lev"] - b["lev"])
-            r["complete"] = bool(pd.notna(r["eps_change"]) and pd.notna(r["roe_change_pts"])
-                                 and pd.notna(r["debt_ebitda_change"]))
+            a, b = _side(cur, ann), _side(pri, ann)
+            # EPS % change: needs both EPS and a positive prior EPS
+            r_eps = a["r_eps"] or b["r_eps"] or ("prior_eps_not_positive" if b["eps"] <= 0 else "")
+            r_roe = a["r_roe"] or b["r_roe"]
+            r_lev = a["r_lev"] or b["r_lev"]
+            r = {"ticker": t, "basis": basis, "official": basis == T3_BASIS_OFFICIAL,
+                 "period_end": a["pe"], "prior_period_end": b["pe"],
+                 "eps": a["eps"], "eps_prior": b["eps"],
+                 "eps_change": a["eps"] / b["eps"] - 1 if r_eps == "" else np.nan,
+                 "roe": a["roe"], "roe_prior": b["roe"],
+                 "roe_change_pts": (a["roe"] - b["roe"]) * 100 if r_roe == "" else np.nan,
+                 "debt_ebitda": a["lev"], "debt_ebitda_prior": b["lev"],
+                 "debt_ebitda_change": a["lev"] - b["lev"] if r_lev == "" else np.nan}
+            for k, reason in (("eps", r_eps), ("roe", r_roe), ("debt_ebitda", r_lev)):
+                r[f"{k}_status"] = "evaluable" if reason == "" else "not_evaluable"
+                r[f"{k}_reason"] = reason
+            r["n_evaluable"] = sum(r[f"{k}_status"] == "evaluable" for k in ("eps", "roe", "debt_ebitda"))
             out.append(r)
     return pd.DataFrame(out, columns=T3_INPUTS)
 
@@ -150,17 +170,20 @@ def load_fundamentals(tickers=None, run_date: dt.date | None = None, live: bool 
                                       f"(threshold {config.STALE_FUNDAMENTALS_DAYS})", ticker=t,
                                       triggers=["T3"], last_date=str(last),
                                       detail={"age_days": age, "threshold": config.STALE_FUNDAMENTALS_DAYS}))
-        for basis in ("quarterly_yoy", "annual"):
+        for basis in (T3_BASIS_OFFICIAL, T3_BASIS_EARLY):
             r = t3[(t3.ticker == t) & (t3.basis == basis)]
-            if len(fund[fund.ticker == t]) and (r.empty or not bool(r.complete.iloc[0])):
-                missing = [] if r.empty else [c for c in ("eps_change", "roe_change_pts", "debt_ebitda_change")
-                                              if pd.isna(r[c].iloc[0])]
-                warns.append(Warning_("INSUFFICIENT_HISTORY", "warn", "fundamentals",
-                                      f"{t} ({basis}): T3 comparison incomplete"
-                                      + (f" — empty: {', '.join(missing)}" if missing else " — no year-earlier period"),
+            if not len(fund[fund.ticker == t]):
+                continue
+            ne = [] if r.empty else [f"{k} ({r[k + '_reason'].iloc[0]})" for k in ("eps", "roe", "debt_ebitda")
+                                     if r[k + "_status"].iloc[0] == "not_evaluable"]
+            if r.empty or ne:
+                official = basis == T3_BASIS_OFFICIAL
+                warns.append(Warning_("INSUFFICIENT_HISTORY", "warn" if official else "info", "fundamentals",
+                                      f"{t} ({basis}{'' if official else ', informational'}): not evaluable: "
+                                      + (", ".join(ne) if ne else "no comparable period"),
                                       ticker=t, triggers=["T3"],
                                       last_date=None if r.empty else r.period_end.iloc[0],
-                                      detail={"basis": basis, "empty_fields": missing}))
+                                      detail={"basis": basis, "official": official, "not_evaluable": ne}))
     return fund, t3, warns
 
 

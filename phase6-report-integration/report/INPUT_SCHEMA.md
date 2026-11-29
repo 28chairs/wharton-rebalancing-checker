@@ -26,7 +26,7 @@ Months are `YYYY-MM`; dates are `YYYY-MM-DD`. Extra columns are allowed and pass
 | t3_fails | recommended | text | e.g. `NWSA:2;SHOP:2;ADSK:1` |
 | t4_relpb_z, t4_relpb_d12, t4_state | recommended | float/text | T4 inputs and state |
 | t5_funding_ratio, t5_projected_gap | recommended | float | T5 watch values |
-| t6_step | recommended | text | e.g. `2 of 9` |
+| t6_step | recommended | text | e.g. `2 of 10` |
 | not_fired_summary | recommended | text | PRD §7 "Not fired" line |
 
 The trigger summary column "Fired in live log (Phase 4)" counts distinct `run_date`s whose `triggers_fired` contains each trigger id.
@@ -53,7 +53,9 @@ Naming rules the summary relies on:
   `Combined optimized (T1+T2+T4)`, and the per-trigger names used in `results_main.csv`
   (e.g. `T1 optimized (defensive tiers + SMA re-entry)`). In `timeseries.csv` the short aliases
   `baseline` / `original` / `optimized` are also accepted.
-- `period` values must start with `FULL`, `IS` or `OOS`.
+- `period` values must start with `HEADLINE`, `FULL`, `IS` or `OOS`.
+- The Phase 6 report **leads with** `HEADLINE 1996-01..2026-09` (January 1996–September 2026). If this period is missing, the generator computes it by running the research engine. `FULL 1965-07..2026-09` is the full-history reference. The real-ETF window (2015-11..2026-09) lives in `etf_era.csv` and in appendix charts, not in the lead.
+- Default `timeseries.csv` coverage is 1996-01..2026-09, matching the lead window.
 - `validation.csv` rows fill the "Checker reproduction (Phase 5)" column; a trigger with no row stays `[PENDING PHASE 5]`.
 
 Not taken from Phase 4/5 yet: the T4 "latest reading" and the T2 hit-rate line in the summary are

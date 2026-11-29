@@ -26,6 +26,16 @@ OPT_CFG = "Combined optimized (T1+T2+T4)"
 CFG_ALIASES = {"baseline": BASE_CFG, "original": ORIG_CFG, "optimized": OPT_CFG}
 WCOLS = ["w_SPMO", "w_QUAL", "w_GROWTH", "w_SGOV"]
 
+# Report lead window (Claire, Nov 29, 2026): Jan 1996–Sep 2026.
+# 1965–2026 and 2015+ remain available as appendix / --start --end views.
+HEADLINE_START, HEADLINE_END = "1996-01", "2026-09"
+FULL_START, FULL_END = "1965-07", "2026-09"
+ETF_START, ETF_END = "2015-11", "2026-09"
+APPENDIX_WINDOWS = (
+    ("full_1965-2026", FULL_START, FULL_END),
+    ("etf_2015-2026", ETF_START, ETF_END),
+)
+
 # ----------------------------------------------------------------- helpers
 def pct(x, d=1, sign=False):
     if x is None or (isinstance(x, float) and np.isnan(x)): return "n/a"
@@ -131,6 +141,33 @@ def research_timeseries(start, end):
         rows.append(t)
     return pd.concat(rows, ignore_index=True)
 
+def research_period_metrics(start, end, period_name=None):
+    """Run the research engine on [start, end] and return a results_main-shaped frame.
+
+    Numbers are always computed here, never typed in.
+    """
+    df, sig, run, metrics_fn, default_cfg, orig, opt = engine()
+    if period_name is None:
+        period_name = f"HEADLINE {start}..{end}"
+    cfgs = {
+        "Baseline (quarterly rebalance only)": default_cfg(),
+        "T1 original (deploy SGOV, scaled 10-15%)": orig("t1"),
+        "T1 optimized (defensive tiers + SMA re-entry)": opt("t1"),
+        "T2 original (3 mo, shift 17.5 pts, exit on reversal)": orig("t2"),
+        "T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)": opt("t2"),
+        "T4 original (z>2, trim 50%, exit z<1)": orig("t4"),
+        "T4 optimized (z>2 & +25% rel. multiple, trim 50%, exit z<0.5)": opt("t4"),
+        "Combined original (T1+T2+T4)": orig(),
+        "Combined optimized (T1+T2+T4)": opt(),
+    }
+    rows = []
+    for cn, c in cfgs.items():
+        r = run(df, sig, c, start, end)
+        m = metrics_fn(r["rets"], df["RF"])
+        rows.append(dict(config=cn, period=period_name, **m,
+                         turnover=r["turnover"], trig_events=r["events"]))
+    return pd.DataFrame(rows)
+
 def research_decision_log(start, end):
     """Trigger state-change log derived from the research engine's target-weight path (optimized set).
     Not the Phase 4 checker log: no trade sizes in shares, no human approvals."""
@@ -231,7 +268,12 @@ def main():
     ap.add_argument("--phase4", help="Phase 4 output dir (decision_log.csv)")
     ap.add_argument("--phase5", help="Phase 5 output dir (metrics.csv, timeseries.csv, ...)")
     ap.add_argument("--out", default=f"{ROOT}/report")
-    ap.add_argument("--start", default="1965-07"); ap.add_argument("--end", default="2026-09")
+    ap.add_argument("--start", default=HEADLINE_START,
+                    help="start of the lead time-series / chart / derived-log window (YYYY-MM). Default: 1996-01")
+    ap.add_argument("--end", default=HEADLINE_END,
+                    help="end of the lead window (YYYY-MM). Default: 2026-09")
+    ap.add_argument("--no-appendix", action="store_true",
+                    help="skip appendix charts for 1965-07..2026-09 and 2015-11..2026-09")
     ap.add_argument("--strict", action="store_true", help="fail if any Phase 4/5 input falls back to research data")
     a = ap.parse_args()
     out = a.out; ex = f"{out}/exports"; ch = f"{out}/charts"; sm = f"{out}/summary"
@@ -241,6 +283,29 @@ def main():
     # ---------- inputs
     MCOLS = ["config", "period", "CAGR", "Vol", "Sharpe", "Sortino", "MaxDD", "Calmar", "turnover", "trig_events"]
     metrics, msrc = S.get("metrics", 5, "metrics.csv", f"{RESEARCH}/results_main.csv", MCOLS)
+    # Headline 1996–now metrics: always computed from the research engine unless Phase 5 already provided them.
+    headline_label = f"HEADLINE {HEADLINE_START}..{HEADLINE_END}"
+    has_headline = metrics is not None and metrics["period"].astype(str).str.startswith("HEADLINE").any()
+    if not has_headline:
+        h = research_period_metrics(HEADLINE_START, HEADLINE_END, headline_label)
+        metrics = h if metrics is None else pd.concat([h, metrics], ignore_index=True)
+        S.log.append(dict(input="headline_metrics", source="research-engine",
+                          path=f"{RESEARCH}/engine.py run() {HEADLINE_START}..{HEADLINE_END}",
+                          rows=len(h), modified=""))
+    # If the user chose a window that is not already in the metrics table, compute it too.
+    window_tag = f"{a.start}..{a.end}"
+    if metrics is None or not metrics["period"].astype(str).str.contains(window_tag, regex=False).any():
+        if a.start == HEADLINE_START and a.end == HEADLINE_END:
+            wname = headline_label
+        elif a.start == FULL_START and a.end == FULL_END:
+            wname = f"FULL {a.start}..{a.end}"
+        else:
+            wname = f"WINDOW {a.start}..{a.end}"
+        w = research_period_metrics(a.start, a.end, wname)
+        metrics = w if metrics is None else pd.concat([w, metrics], ignore_index=True)
+        S.log.append(dict(input="window_metrics", source="research-engine",
+                          path=f"{RESEARCH}/engine.py run() {a.start}..{a.end}",
+                          rows=len(w), modified=""))
     episodes, esrc = S.get("episodes", 5, "episodes.csv", f"{RESEARCH}/results_episodes.csv", ["episode"])
     etf, _ = S.get("etf_era", 5, "etf_era.csv", f"{RESEARCH}/results_etf_era.csv", ["sleeve", "config", "CAGR", "Sharpe", "MaxDD"])
     glide, _ = S.get("glide", 5, "glide.csv", f"{RESEARCH}/results_glide.csv", ["triggers", "glide_end", "glide_start", "Median", "P_loss", "seg31_33_IQR"])
@@ -289,22 +354,40 @@ def main():
     chk = []
     rf = None
     if tssrc == "research-engine": rf = engine()[0]["RF"]
+    headp = [p for p in metrics["period"].unique() if str(p).startswith("HEADLINE")]
     fullp = [p for p in metrics["period"].unique() if str(p).startswith("FULL")]
+    window_tag = f"{a.start}..{a.end}"
+    matchp = [p for p in metrics["period"].unique() if window_tag in str(p)]
+    if not matchp:
+        matchp = headp if (a.start, a.end) == (HEADLINE_START, HEADLINE_END) else fullp
+    lead_period = matchp[0] if matchp else (headp[0] if headp else (fullp[0] if fullp else "FULL"))
     for cfg, g in ts.groupby("config"):
         v = g["value"].values; rets = pd.Series(v).pct_change(); rets.iloc[0] = v[0] - 1
         n = len(v); cagr = v[-1] ** (12 / n) - 1; mdd = (pd.Series(v) / pd.Series(v).cummax() - 1).min()
-        row = metrics[(metrics["config"] == cfg) & (metrics["period"].isin(fullp))]
+        row = metrics[(metrics["config"] == cfg) & (metrics["period"].isin(matchp))]
         if len(row):
             chk.append(dict(config=cfg, check="CAGR", from_timeseries=round(cagr, 5), from_metrics=round(float(row["CAGR"].iloc[0]), 5)))
             chk.append(dict(config=cfg, check="MaxDD", from_timeseries=round(mdd, 5), from_metrics=round(float(row["MaxDD"].iloc[0]), 5)))
     chk = pd.DataFrame(chk)
     if len(chk):
         chk["abs_diff"] = (chk["from_timeseries"] - chk["from_metrics"]).abs().round(5); chk["match_0.1pt"] = chk["abs_diff"] < 0.001
-    write_table(chk, "consistency_check", "Time series vs metrics table (FULL period)", ex, sheets)
+    write_table(chk, "consistency_check", f"Time series vs metrics table ({lead_period})", ex, sheets)
     if validation is not None: write_table(validation, "validation", f"Phase 5 validation (source: {vsrc})", ex, sheets)
 
-    # ---------- 2. charts
+    # ---------- 2. charts (lead window = default 1996-01..2026-09)
     charts = make_charts(ts, ch)
+    if not a.no_appendix:
+        for label, start, end in APPENDIX_WINDOWS:
+            if (start, end) == (a.start, a.end):
+                continue
+            sub = os.path.join(ch, f"appendix_{label}")
+            os.makedirs(sub, exist_ok=True)
+            paths = make_charts(research_timeseries(start, end), sub)
+            for k, v in paths.items():
+                charts[f"appendix_{label}_{k}"] = v
+            S.log.append(dict(input=f"appendix_charts_{label}", source="research-engine",
+                              path=f"{RESEARCH}/engine.py run() {start}..{end}",
+                              rows=3, modified=""))
 
     # ---------- 3. trigger summary (all figures from loaded data)
     def M(cfg, per, col):
@@ -351,7 +434,9 @@ def main():
     etf_row = lambda sl, cfg: etf[(etf["sleeve"].str.contains(sl)) & (etf["config"] == cfg)]
     lag_q = float(etf_row("QQQ", "Combined optimized")["CAGR"].iloc[0] - etf_row("QQQ", "Baseline")["CAGR"].iloc[0])
     lag_b = float(etf_row("11-name", "Combined optimized")["CAGR"].iloc[0] - etf_row("11-name", "Baseline")["CAGR"].iloc[0])
-    full = next((p for p in fullp), "FULL")
+    primary_prefix = "HEADLINE" if headp else "FULL"
+    primary_label = lead_period
+    full_label = next((p for p in fullp), "FULL 1965-07..2026-09")
 
     trig = [
      ("T5 · Section A funding support (priority 1)",
@@ -359,21 +444,21 @@ def main():
       "Hard requirement: the ten $50,000 payments (2033–2042) must be funded with high certainty. An early SGOV earmark gives up growth.",
       f"Monte Carlo ({t5src}), 2% reserve yield: P(funded with B) {pct(T5('historical',0.02,'no earmark'))} with transfer-in-2033-only vs {pct(T5('historical',0.02,'T5 earmark'))} with early earmark; equity −3%/yr haircut: {pct(T5('haircut',0.02,'no earmark'))} vs {pct(T5('haircut',0.02,'T5 earmark'))}. Model, not a backtest."),
      ("T6 · Horizon glide (priority 2)",
-      "From Q4 2030, step linearly each quarter from 35/40/20/5 to 10/50/5/35 (SPMO/QUAL/Growth/SGOV) by January 2033.",
+      "From Q4 2030, move in 10 equal quarterly steps from 35/40/20/5 to 10/50/5/35 (SPMO/QUAL/Growth/SGOV). Q4 2030 is the first move; January 2033 lands exactly on the end mix.",
       "Narrows the 2031→2033 outcome range Laura must quote to co-sponsors in 2031, and builds SGOV for the 2033 reserve.",
       (f"{int(gg['n_windows'])} rolling 5-yr windows, optimized T1+T2+T4: 2031→33 return IQR {num(gn['seg31_33_IQR'],3)} → {num(gg['seg31_33_IQR'],3)} with glide; median end value {usdk(gn['Median'])} → {usdk(gg['Median'])}; P(loss) {pct(gn['P_loss'])} → {pct(gg['P_loss'])}." if gn is not None and gg is not None else P5)),
      ("T1 · Market correction: defend, then redeploy (priority 3)",
       "Month-end S&P 500 ≥10% below its 252-day high → SGOV 35%; ≥15% → SGOV 50% (equities cut pro rata). Redeploy on the first month-end close above the 10-month MA.",
       "Deploying 5% SGOV into a falling market did nothing; defending first and re-entering on trend confirmation cut the drawdown.",
-      f"{full}: Sharpe {num(M(T1O,'FULL','Sharpe'))} vs baseline {num(M(BASE_CFG,'FULL','Sharpe'))}, max DD {pct(M(T1O,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}; OOS Sharpe {num(M(T1O,'OOS','Sharpe'))} vs {num(base_oos)}. Original deploy rule: Sharpe {num(M(T1R,'FULL','Sharpe'))}, max DD {pct(M(T1R,'FULL','MaxDD'))}. GFC worst DD {pct(E('GFC',T1O,'worst_dd'))} vs {pct(E('GFC',BASE_CFG,'worst_dd'))}. Robustness: {s1_beat} of {len(s1) if s1 is not None else 'n/a'} defend/SMA sweep settings beat baseline in both IS and OOS."),
+      f"{primary_label}: Sharpe {num(M(T1O,primary_prefix,'Sharpe'))} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'))}, max DD {pct(M(T1O,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))}; OOS Sharpe {num(M(T1O,'OOS','Sharpe'))} vs {num(base_oos)}. Original deploy rule: Sharpe {num(M(T1R,primary_prefix,'Sharpe'))}, max DD {pct(M(T1R,primary_prefix,'MaxDD'))}. GFC worst DD {pct(E('GFC',T1O,'worst_dd'))} vs {pct(E('GFC',BASE_CFG,'worst_dd'))}. Robustness: {s1_beat} of {len(s1) if s1 is not None else 'n/a'} defend/SMA sweep settings beat baseline in both IS and OOS. Full-history reference ({full_label}): T1 Sharpe {num(M(T1O,'FULL','Sharpe'))} vs baseline {num(M(BASE_CFG,'FULL','Sharpe'))}, max DD {pct(M(T1O,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}."),
      ("T4 · Tech valuation excess (priority 4)",
       "Tech/market price-to-book 10-yr z-score > 2 **and** the relative multiple up > 25% (log +0.22) in 12 months → trim growth sleeve 20% → 10% into QUAL. Restore when z < 0.5.",
       "Targets bubble-like tech re-ratings (e.g. 1999–2000) without trading on ordinary strength.",
-      f"OOS Sharpe {num(M(T4O,'OOS','Sharpe'))} vs {num(base_oos)}, OOS max DD {pct(M(T4O,'OOS','MaxDD'))} vs {pct(M(BASE_CFG,'OOS','MaxDD'))}; {int(M(T4O,'FULL','trig_events'))} state changes in {full}. Sweep: {len(s4) if s4 is not None else 'n/a'} settings, OOS Sharpe range {num(s4['OOS_Sharpe'].min(),3)}–{num(s4['OOS_Sharpe'].max(),3)}." + (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])}, 12-mo change {num(t4_now[2],3)} → not firing." if t4_now and not (t4_now[1] > 2 and t4_now[2] > 0.22) else (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])} → FIRING." if t4_now else ""))),
+      f"OOS Sharpe {num(M(T4O,'OOS','Sharpe'))} vs {num(base_oos)}, OOS max DD {pct(M(T4O,'OOS','MaxDD'))} vs {pct(M(BASE_CFG,'OOS','MaxDD'))}; {int(M(T4O,primary_prefix,'trig_events'))} state changes in {primary_label}. Sweep: {len(s4) if s4 is not None else 'n/a'} settings, OOS Sharpe range {num(s4['OOS_Sharpe'].min(),3)}–{num(s4['OOS_Sharpe'].max(),3)}." + (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])}, 12-mo change {num(t4_now[2],3)} → not firing." if t4_now and not (t4_now[1] > 2 and t4_now[2] > 0.22) else (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])} → FIRING." if t4_now else ""))),
      ("T2 · Momentum reversal (priority 5)",
       "SPMO trails the S&P 500 three months in a row with cumulative shortfall ≥ 1.5% → shift 10 pts SPMO → QUAL for a fixed 6 months, then return to target.",
       "Limits momentum-crash damage while keeping the shift small, because momentum usually recovers.",
-      f"{full} Sharpe {num(M(T2O,'FULL','Sharpe'),3)} vs baseline {num(M(BASE_CFG,'FULL','Sharpe'),3)} (risk-neutral); original 17.5-pt/reversal-exit rule {num(M(T2R,'FULL','Sharpe'),3)}. {len(s2) if s2 is not None else 'n/a'}-setting sweep FULL Sharpe {num(s2['FULL_Sharpe'].min(),3)}–{num(s2['FULL_Sharpe'].max(),3)}." + (f" After {t2_hit[2]} signal months, MOM beat QUAL over the next 6 months by {pct(t2_hit[0],1,True)} on average; only {pct(t2_hit[1],0)} were followed by MOM lagging." if t2_hit else "")),
+      f"{primary_label} Sharpe {num(M(T2O,primary_prefix,'Sharpe'),3)} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'),3)} (risk-neutral); original 17.5-pt/reversal-exit rule {num(M(T2R,primary_prefix,'Sharpe'),3)}. {len(s2) if s2 is not None else 'n/a'}-setting sweep (1965–2026) FULL Sharpe {num(s2['FULL_Sharpe'].min(),3)}–{num(s2['FULL_Sharpe'].max(),3)}." + (f" After {t2_hit[2]} signal months, MOM beat QUAL over the next 6 months by {pct(t2_hit[0],1,True)} on average; only {pct(t2_hit[1],0)} were followed by MOM lagging." if t2_hit else "")),
      ("T3 · Fundamental deterioration (priority 6)",
       "Per growth-sleeve name: act if ≥ 2 of 3 fail year over year (EPS −10%+, ROE −3 pts+, Debt/EBITDA +0.5×+), after a human confirms it is not a one-time item → halve the name into QUAL; all 3 fail → exit.",
       "Catches business deterioration that price rules miss; human gate avoids selling on accounting noise.",
@@ -382,9 +467,11 @@ def main():
     head = (f"# Section B rebalancing triggers: one-page summary\n\n"
             f"Wharton Global High School Investment Competition 2026–27 · client Laura Gao · Section B ($150,000, 2028–2033). "
             f"Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT. Metrics source: **{msrc}**; time series: **{tssrc}**; decision log: **{dsrc}**.\n\n"
-            f"**Combined optimized vs baseline ({full}):** CAGR {pct(M(OPT_CFG,'FULL','CAGR'))} vs {pct(M(BASE_CFG,'FULL','CAGR'))} · vol {pct(M(OPT_CFG,'FULL','Vol'))} vs {pct(M(BASE_CFG,'FULL','Vol'))} · "
-            f"Sharpe {num(M(OPT_CFG,'FULL','Sharpe'))} vs {num(M(BASE_CFG,'FULL','Sharpe'))} · max DD {pct(M(OPT_CFG,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))} · "
-            f"OOS (2000–) Sharpe {num(M(OPT_CFG,'OOS','Sharpe'))} vs {num(base_oos)}. Checker reproduction (Phase 5): {V('combined')}.\n\n"
+            f"**Combined optimized vs baseline ({primary_label}):** CAGR {pct(M(OPT_CFG,primary_prefix,'CAGR'))} vs {pct(M(BASE_CFG,primary_prefix,'CAGR'))} · vol {pct(M(OPT_CFG,primary_prefix,'Vol'))} vs {pct(M(BASE_CFG,primary_prefix,'Vol'))} · "
+            f"Sharpe {num(M(OPT_CFG,primary_prefix,'Sharpe'))} vs {num(M(BASE_CFG,primary_prefix,'Sharpe'))} · max DD {pct(M(OPT_CFG,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))} · "
+            f"OOS (2000–) Sharpe {num(M(OPT_CFG,'OOS','Sharpe'))} vs {num(base_oos)}. "
+            f"Full-history reference ({full_label}): CAGR {pct(M(OPT_CFG,'FULL','CAGR'))} vs {pct(M(BASE_CFG,'FULL','CAGR'))} · Sharpe {num(M(OPT_CFG,'FULL','Sharpe'))} vs {num(M(BASE_CFG,'FULL','Sharpe'))} · max DD {pct(M(OPT_CFG,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}. "
+            f"Checker reproduction (Phase 5): {V('combined')}.\n\n"
             "Priority when several fire: T5 > T6 > T1 > T4 > T2 > T3. SGOV = max(glide, T1 tier). The checker recommends; a person approves.\n\n")
     rows = pd.DataFrame([dict(Trigger=t, Rule=r, Reason=w, **{"Backtest evidence": e},
                               **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), "Fired in live log (Phase 4)": L(t.split(" ")[0])}) for t, r, w, e in trig])
@@ -409,22 +496,27 @@ Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT from: metrics **{msr
 ## Look-ahead and overfitting
 - Parameters were swept in-sample (1965-07..1999-12) and checked out-of-sample (2000-01..2026-09), choosing stable ranges rather than single best points. That reduces overfitting but cannot remove it: 61 years contain only about 8 major bear markets.
 - Swept configurations: {len(sweep) - 1 if sweep is not None else 'n/a'} (plus the baseline) in the main sweep + {len(sweep1) if sweep1 is not None else 'n/a'} T1-defend settings. Every extra configuration tried raises the chance that the best one looks good by luck.
-- T4 fired in only {int(M(T4O,'FULL','trig_events'))} state changes over the full period, so its evidence rests on a handful of episodes (mainly 1999–2000).
+- T4 fired in only {int(M(T4O,primary_prefix,'trig_events'))} state changes in {primary_label} ({int(M(T4O,'FULL','trig_events'))} over {full_label}), so its evidence rests on a handful of episodes (mainly 1999–2000).
 - Checker reproduction of these research numbers: {V('combined')}.
 
 ## Bull-market lag (the cost of defending)
 - In the real-ETF window (2015-11..2026-09) the optimized set trailed the baseline by {pct(-lag_q)} CAGR a year with the QQQ proxy sleeve and {pct(-lag_b)} with the actual basket, for a smaller drawdown.
 - V-shaped rebounds: 2009 momentum crash period return {pct(E('2009',OPT_CFG,'period_return'))} optimized vs {pct(E('2009',BASE_CFG,'period_return'))} baseline; COVID 2020 {pct(E('COVID',OPT_CFG,'period_return'))} vs {pct(E('COVID',BASE_CFG,'period_return'))}.
-- Turnover rises from {num(M(BASE_CFG,'FULL','turnover'))} to {num(M(OPT_CFG,'FULL','turnover'))} per year.
+- Turnover in {primary_label} rises from {num(M(BASE_CFG,primary_prefix,'turnover'))} to {num(M(OPT_CFG,primary_prefix,'turnover'))} per year.
 
 ## Costs and taxes
 - Trading cost is a flat 5 bps of dollars traded. Bid-ask spreads on the smaller sleeve names, and market impact in stressed months, could be higher.
 - Taxes are ignored, as the case allows ("teams do not need to account for personal income taxes, capital gains taxes"). In a real taxable account the extra T1 turnover would realize gains.
 
 ## Regime risk
-- The evidence is mostly from US large caps in 1965–2026. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
+- The report leads with {primary_label}. The full-history reference is {full_label}; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
 - Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
 - Trigger 5 coverage: with Section B's support the reserve was funded in {pct(T5('historical',0.02,'no earmark'))} of resampled paths at a 2% reserve yield, but only {pct(T5('haircut',0.02,'no earmark'))} if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
+
+## Appendix windows
+- Lead charts (`charts/growth.png`, `drawdown.png`, `sgov_weight.png`) use the default window {primary_label}.
+- Full-history charts (1965-07..2026-09) and real-ETF charts (2015-11..2026-09) are written to `charts/appendix_full_1965-2026/` and `charts/appendix_etf_2015-2026/` unless `--no-appendix` is set.
+- To make either window the lead, rerun with `--start 1965-07 --end 2026-09` or `--start 2015-11 --end 2026-09`.
 
 ## Competition constraints (case.txt, ips.txt)
 - Contributions: $300,000 at the start of 2027 (Section A) and $150,000 at the start of 2028 (Section B); no other additions or withdrawals before 2033.

@@ -34,27 +34,67 @@ def test_base_targets_match_prd_section2():
 
 
 # ------------------------------------------------------------------ T6
+BT = {"t6_convention": "backtest"}
+BTM = {"equity_adjustment_mode": "backtest"}
+
+
+NINE = {"t6_convention": "nine_step_ends_q4_2032"}
+
+
+@pytest.mark.parametrize("d,step", [
+    (date(2028, 1, 2), 0), (date(2030, 9, 30), 0), (date(2030, 10, 1), 1), (date(2030, 12, 31), 1),
+    (date(2031, 1, 2), 2), (date(2031, 4, 1), 3), (date(2032, 7, 1), 8), (date(2032, 10, 1), 9),
+    (date(2033, 1, 2), 10), (date(2033, 3, 31), 10), (date(2035, 1, 1), 10)])
+def test_glide_step_calendar_default_ten_step(d, step):
+    # Coordinator decision: Q4 2030 is the first move, January 2033 the final (10th) step
+    assert glide_step(d) == step
+
+
+def test_glide_default_is_ten_steps_of_one_tenth():
+    from optimize import glide_total_steps
+    assert glide_total_steps() == 10
+    g = [sleeves_of(glide_weights(glide_step(d))) for d in (date(2030, 9, 30), date(2030, 10, 1))]
+    assert g[0]["SGOV"] == A(0.05) and g[1]["SGOV"] == A(0.05 + 0.30 / 10)   # Q4 2030 already moves
+    assert sleeves_of(glide_weights(glide_step(date(2032, 10, 1))))["SGOV"] == A(0.05 + 0.30 * 0.9)  # not yet at end
+    assert sleeves_of(glide_weights(glide_step(date(2033, 1, 2))))["SGOV"] == A(0.35)
+
+
+@pytest.mark.parametrize("d,step", [
+    (date(2030, 9, 30), 0), (date(2030, 10, 1), 1), (date(2031, 1, 2), 2),
+    (date(2032, 10, 1), 9), (date(2033, 1, 2), 9)])
+def test_glide_step_calendar_nine_step_switch(d, step):
+    assert glide_step(d, NINE) == step
+
+
 @pytest.mark.parametrize("d,step", [
     (date(2028, 1, 2), 0), (date(2030, 9, 30), 0), (date(2030, 10, 1), 0), (date(2030, 12, 31), 0),
     (date(2031, 1, 2), 1), (date(2031, 4, 1), 2), (date(2032, 10, 1), 8),
     (date(2033, 1, 2), 9), (date(2035, 1, 1), 9)])
-def test_glide_step_calendar(d, step):
-    assert glide_step(d) == step
+def test_glide_step_calendar_backtest(d, step):
+    assert glide_step(d, BT) == step
 
 
-def test_glide_linear_and_end_mix():
-    for k in range(10):
-        s = sleeves_of(glide_weights(k))
-        a = k / 9
+def test_glide_unknown_convention():
+    for bad in ("x", "prd_sample"):           # old name removed
+        with pytest.raises(ValueError):
+            glide_step(date(2031, 1, 1), {"t6_convention": bad})
+
+
+@pytest.mark.parametrize("cfg,n", [(None, 10), ({"t6_convention": "nine_step_ends_q4_2032"}, 9),
+                                   ({"t6_convention": "backtest"}, 9)])
+def test_glide_linear_and_end_mix(cfg, n):
+    for k in range(n + 1):
+        s = sleeves_of(glide_weights(k, cfg))
+        a = k / n
         assert s["SPMO"] == A(0.35 + a * (0.10 - 0.35))
         assert s["QUAL"] == A(0.40 + a * (0.50 - 0.40))
         assert s["GROWTH"] == A(0.20 + a * (0.05 - 0.20))
         assert s["SGOV"] == A(0.05 + a * (0.35 - 0.05))
-        assert sum(glide_weights(k).values()) == A(1.0)
+        assert sum(glide_weights(k, cfg).values()) == A(1.0)
     r = build_targets(TriggerStates(as_of=date(2033, 1, 2)))
     assert sl(r) == {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35}
     assert r.weights["MSFT"] == A(0.03 * 0.25)  # growth names keep PRD proportions
-    assert r.steps[0].trigger == "T6" and "step 9 of 9" in r.steps[0].description
+    assert r.steps[0].trigger == "T6" and "step 10 of 10" in r.steps[0].description
 
 
 def test_glide_matches_backtest_monthly_formula_at_quarter_starts():
@@ -63,14 +103,17 @@ def test_glide_matches_backtest_monthly_formula_at_quarter_starts():
     for m in range(33, 61, 3):
         y, mo = 2028 + m // 12, m % 12 + 1
         a = (m - 33) / 27
-        s = sleeves_of(glide_weights(glide_step(date(y, mo, 1))))
+        s = sleeves_of(glide_weights(glide_step(date(y, mo, 1), BT), BT))
         assert [s["SPMO"], s["QUAL"], s["GROWTH"], s["SGOV"]] == A([(1 - a) * b + a * e for b, e in zip(base, end)])
 
 
 def test_explicit_t6_step_override_and_validation():
-    assert sl(build_targets(S(t6_step=9)))["SGOV"] == A(0.35)
+    assert sl(build_targets(S(t6_step=10)))["SGOV"] == A(0.35)
+    assert sl(build_targets(S(t6_step=9), NINE))["SGOV"] == A(0.35)
     with pytest.raises(ValueError):
-        build_targets(S(t6_step=10))
+        build_targets(S(t6_step=11))
+    with pytest.raises(ValueError):
+        build_targets(S(t6_step=10), NINE)
 
 
 # ------------------------------------------------------------------ T1
@@ -109,8 +152,9 @@ def test_t1_vs_glide_glide_higher_wins():
 
 
 def test_t1_vs_glide_t1_higher_wins():
-    r = build_targets(TriggerStates(as_of=date(2032, 1, 2), t1_tier=2))  # glide step 5
-    g = sleeves_of(glide_weights(5))
+    d = date(2032, 1, 2)
+    r = build_targets(TriggerStates(as_of=d, t1_tier=2))
+    g = sleeves_of(glide_weights(glide_step(d)))
     assert g["SGOV"] < 0.50
     assert r.sleeves["SGOV"] == A(0.50)
     k = 0.50 / (1 - g["SGOV"])
@@ -118,8 +162,8 @@ def test_t1_vs_glide_t1_higher_wins():
 
 
 def test_t1_vs_glide_mid_glide_tier1():
-    r = build_targets(TriggerStates(as_of=date(2031, 7, 1), t1_tier=1))  # step 3: SGOV 15%
-    assert sleeves_of(glide_weights(3))["SGOV"] == A(0.15)
+    r = build_targets(TriggerStates(as_of=date(2031, 4, 1), t1_tier=1), BT)  # backtest step 2: SGOV 11.67%
+    assert sleeves_of(glide_weights(2, BT))["SGOV"] == A(0.05 + 0.30 * 2 / 9)
     assert r.sleeves["SGOV"] == A(0.35)
 
 
@@ -210,16 +254,17 @@ def test_t2_plus_t4_qual_reaches_60():
     assert r.checks["ok"]
 
 
-def test_t2_t4_then_t1_scales_equities():
-    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1))
+def test_t2_t4_then_t1_scales_equities_backtest_mode():
+    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1), BTM)
     k = 0.65 / 0.95
     assert r.sleeves["QUAL"] == A(0.60 * k) and r.sleeves["SPMO"] == A(0.25 * k)
     assert r.sleeves["SGOV"] == A(0.35)
     assert [s.trigger for s in r.steps] == ["BASE", "T4", "T2", "T1"]
 
 
-def test_t1_before_shifts_alternative_reading():
-    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1), {"t1_scaling": "before_shifts"})
+def test_t1_first_prd_literal_mode_default():
+    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1))
+    assert [s.trigger for s in r.steps] == ["BASE", "T1", "T4", "T2"]
     k = 0.65 / 0.95
     assert r.sleeves["SGOV"] == A(0.35)
     assert r.sleeves["SPMO"] == A(0.35 * k - 0.10)
@@ -247,9 +292,17 @@ def test_t3_and_t4_same_name_larger_cut_once():
 
 
 def test_t3_bigger_cut_than_t4_applies_excess_only():
-    r = build_targets(S(t4_active=True, t3={"NWSA": T3Name(fails=3, confirmed=True)}), {"t3_cut_fraction": 0.75})
+    r = build_targets(S(t4_active=True, t3={"NWSA": T3Name(fails=3, confirmed=True)}),
+                      {"t3_cut_fraction_all_three": 0.75})
     assert r.weights["NWSA"] == A(0.015 * 0.25)
     assert r.sleeves["QUAL"] == A(0.50 + 0.015 * 0.25)
+    r2 = build_targets(S(t4_active=True, t3={"NWSA": T3Name(fails=2, confirmed=True, cut_fraction=0.75)}))
+    assert r2.weights == A(r.weights)
+
+
+def test_t3_all_three_fail_halves_by_default_prd_wins():
+    r = build_targets(S(t3={"SHOP": T3Name(fails=3, confirmed=True)}))
+    assert r.weights["SHOP"] == A(0.0075)
 
 
 def test_t3_rejects_non_sleeve_name():
@@ -261,6 +314,7 @@ def test_t3_rejects_non_sleeve_name():
 def test_everything_on_in_jan_2033_passes_checks():
     r = build_targets(TriggerStates(as_of=date(2033, 1, 2), t1_tier=2, t2_active=True, t4_active=True,
                                     t3={"NWSA": T3Name(2, True), "SHOP": T3Name(2, True)}))
+    assert r.sleeves["QUAL"] + r.sleeves["SPMO"] + r.sleeves["GROWTH"] == A(0.50)
     assert r.sleeves["SGOV"] == A(0.50)
     assert r.checks["ok"], r.checks
     assert all(v >= 0 for v in r.weights.values())
@@ -272,7 +326,8 @@ def test_randomized_states_always_valid():
         st = TriggerStates(as_of=date(rnd.randint(2028, 2034), rnd.randint(1, 12), 1),
                            t1_tier=rnd.choice([0, 1, 2]), t2_active=rnd.random() < .5, t4_active=rnd.random() < .5,
                            t3={n: T3Name(rnd.randint(0, 3), rnd.random() < .5) for n in rnd.sample(SLEEVE_NAMES, 3)})
-        r = build_targets(st, {"t1_scaling": rnd.choice(["after_shifts", "before_shifts"])})
+        r = build_targets(st, {"equity_adjustment_mode": rnd.choice(["prd_literal", "backtest"]),
+                               "t6_convention": rnd.choice(["ten_step", "nine_step_ends_q4_2032", "backtest"])})
         assert r.checks["ok"], (st, r.checks)
 
 
