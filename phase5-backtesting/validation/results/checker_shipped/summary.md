@@ -1,7 +1,7 @@
 # Phase 5 validation — checker_shipped
 
-Run 2026-11-29T12:15:36 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: d607d80f500a.
-**Verdict: FAIL** — primary 51/64, all 257/321 within rounding.
+Run 2026-11-29T12:19:52 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: d607d80f500a.
+**Verdict: FAIL** — primary 52/64, all 262/321 within rounding.
 Research drift vs snapshot manifest: none.
 
 - Note: policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original
@@ -21,11 +21,11 @@ Research drift vs snapshot manifest: none.
 | full_period_is | secondary | 0 | 29 | 34 |
 | headline_1996 | primary | 0 | 3 | 6 |
 | oos_2000_2026 | primary | 1 | 3 | 5 |
-| oos_2000_2026 | secondary | 5 | 29 | 29 |
+| oos_2000_2026 | secondary | 1 | 29 | 33 |
 | oos_etf_2015 | primary | 1 | 3 | 5 |
 | oos_etf_2015 | secondary | 1 | 11 | 21 |
 | prd_acceptance | primary | 0 | 0 | 6 |
-| rolling_5y | primary | 5 | 0 | 3 |
+| rolling_5y | primary | 4 | 0 | 4 |
 | rolling_5y | secondary | 32 | 0 | 17 |
 | t5_mc | primary | 1 | 0 | 1 |
 | t5_mc | secondary | 12 | 0 | 23 |
@@ -58,9 +58,9 @@ Research drift vs snapshot manifest: none.
 | full_period_is.optimized.CAGR | 0.1450 | 0.1448 | PASS | optimized-triggers.md:83 |
 | full_period_is.optimized.Sharpe | 0.5800 | 0.5833 | PASS | optimized-triggers.md:83 |
 | full_period_is.optimized.MaxDD | -0.2680 | -0.2684 | PASS | optimized-triggers.md:83 |
-| oos_2000_2026.optimized.CAGR | 0.1020 | 0.1011 | FAIL | optimized-triggers.md:84 |
-| oos_2000_2026.optimized.Sharpe | 0.6800 | 0.6817 | PASS | optimized-triggers.md:84 |
-| oos_2000_2026.optimized.MaxDD | -0.3070 | -0.3074 | PASS | optimized-triggers.md:84 |
+| oos_2000_2026.optimized.CAGR | 0.1020 | 0.1017 | PASS | optimized-triggers.md:84 |
+| oos_2000_2026.optimized.Sharpe | 0.6800 | 0.6853 | FAIL | optimized-triggers.md:84 |
+| oos_2000_2026.optimized.MaxDD | -0.3070 | -0.3075 | PASS | optimized-triggers.md:84 |
 | prd.optimized.CAGR | 0.1250 | 0.1255 | PASS | rebalancing-checker-prd.md:212 |
 | prd.optimized.Sharpe | 0.6200 | 0.6213 | PASS | rebalancing-checker-prd.md:212 |
 | prd.optimized.MaxDD | -0.3070 | -0.3074 | PASS | rebalancing-checker-prd.md:212 |
@@ -85,9 +85,9 @@ Research drift vs snapshot manifest: none.
 | oos_etf_2015.etf_qqq.optimized.CAGR | 0.1480 | 0.1475 | FAIL | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.Sharpe | 0.9200 | 0.9233 | PASS | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.MaxDD | -0.2120 | -0.2121 | PASS | optimized-triggers.md:111 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,502 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 259,851 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 265,992 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,262 | PASS | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 260,079 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 265,878 | FAIL | optimized-triggers.md:127 |
 | rolling_5y.optimized.end_10-50-5-35.start_33.P95 | 407,600 | 406,843 | FAIL | optimized-triggers.md:127 |
 | rolling_5y.optimized.end_10-50-5-35.start_33.P_loss | 0.0040 | 0.0044 | PASS | optimized-triggers.md:127 |
 | rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_P5 | -0.0830 | -0.0829 | PASS | optimized-triggers.md:127 |
@@ -122,11 +122,7 @@ Research drift vs snapshot manifest: none.
 
 | id | target | reproduced | diff | source |
 |---|---|---|---|---|
-| oos_2000_2026.t4_optimized.CAGR | 0.1000 | 0.0990 | -0.0010 | optimized-triggers.md:78 |
-| oos_2000_2026.t4_optimized.Sharpe | 0.5900 | 0.5846 | -0.0054 | optimized-triggers.md:78 |
-| oos_2000_2026.t4_optimized.Sortino | 0.8900 | 0.8828 | -0.0072 | optimized-triggers.md:78 |
 | full_period.optimized.turnover | 0.8100 | 0.8201 | 0.0101 | optimized-triggers.md:82 |
-| oos_2000_2026.optimized.Sortino | 1.0700 | 1.0612 | -0.0088 | optimized-triggers.md:84 |
 | oos_2000_2026.optimized.turnover | 0.8200 | 0.8361 | 0.0161 | optimized-triggers.md:84 |
 | oos_etf_2015.etf_basket.optimized.Calmar | 0.7400 | 0.7344 | -0.0056 | optimized-triggers.md:114 |
 | rolling_5y.baseline.end_15-55-10-20.start_36.P5 | 152,400 | 152,531 | 131 | optimized-triggers.md:123 |
@@ -141,25 +137,25 @@ Research drift vs snapshot manifest: none.
 | rolling_5y.baseline.end_10-50-5-35.start_33.P95 | 415,200 | 413,282 | -1,918 | optimized-triggers.md:124 |
 | rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_P5 | -0.1600 | -0.1527 | 0.0073 | optimized-triggers.md:124 |
 | rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_IQR | 0.2640 | 0.2616 | -0.0024 | optimized-triggers.md:124 |
-| rolling_5y.optimized.end_none.start_none.Median | 261,200 | 262,190 | 990 | optimized-triggers.md:125 |
-| rolling_5y.optimized.end_none.start_none.Mean | 273,200 | 273,334 | 134 | optimized-triggers.md:125 |
+| rolling_5y.optimized.end_none.start_none.Median | 261,200 | 261,312 | 112 | optimized-triggers.md:125 |
+| rolling_5y.optimized.end_none.start_none.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:125 |
 | rolling_5y.optimized.end_none.start_none.seg31_33_P5 | -0.0940 | -0.0932 | 0.0008 | optimized-triggers.md:125 |
 | rolling_5y.optimized.end_none.start_none.seg31_33_IQR | 0.2970 | 0.2962 | -0.0008 | optimized-triggers.md:125 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P5 | 175,900 | 176,339 | 439 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.Median | 260,700 | 260,995 | 295 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.Median | 260,700 | 260,568 | -132 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.Mean | 269,600 | 269,496 | -104 | optimized-triggers.md:126 |
 | rolling_5y.optimized.end_15-55-10-20.start_36.P95 | 421,400 | 419,716 | -1,684 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:126 |
 | rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_P5 | -0.0880 | -0.0854 | 0.0026 | optimized-triggers.md:126 |
 | rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_IQR | 0.2680 | 0.2699 | 0.0019 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P5 | 175,600 | 175,918 | 318 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Median | 258,400 | 257,553 | -847 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Mean | 263,700 | 263,547 | -153 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.P5 | 175,600 | 175,543 | -56.7340 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.Median | 258,400 | 257,976 | -424 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.Mean | 263,700 | 263,434 | -266 | optimized-triggers.md:128 |
 | rolling_5y.optimized.end_10-50-5-35.start_24.P95 | 399,100 | 398,296 | -804 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P_loss | 0.0070 | 0.0089 | 0.0019 | optimized-triggers.md:128 |
 | rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_P5 | -0.0800 | -0.0780 | 0.0020 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P5 | 177,000 | 176,815 | -185 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Median | 261,200 | 262,102 | 902 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Mean | 271,100 | 271,207 | 107 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P95 | 427,100 | 426,048 | -1,052 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.P5 | 177,000 | 177,122 | 122 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.Median | 261,200 | 261,331 | 131 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.P95 | 427,100 | 426,028 | -1,072 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:129 |
 | rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_P5 | -0.0850 | -0.0842 | 0.0008 | optimized-triggers.md:129 |
 | t5_mc.historical.y0.02.transfer_2033.C_P10 | 66,500 | 66,326 | -174 | optimized-triggers.md:142 |
 | t5_mc.historical.y0.02.transfer_2033.C_median | 418,500 | 418,083 | -417 | optimized-triggers.md:142 |

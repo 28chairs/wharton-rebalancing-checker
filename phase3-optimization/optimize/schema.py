@@ -70,7 +70,7 @@ class TriggerStates:
 
     @property
     def trade_date(self) -> date:
-        """run_date, or asof_date + 1 day when run_date is absent. Drives T6 and the T5 gate."""
+        """run_date, or the next trading day after asof_date when run_date is absent. Drives T6 and the T5 gate."""
         return resolve_trade_date(self.asof_date, self.run_date)
 
     @classmethod
@@ -96,7 +96,7 @@ class Step:
 @dataclass
 class TargetResult:
     asof_date: Optional[date]  # data date (None if only a run_date was given)
-    run_date: date             # trade date used for T6 (run_date, or asof_date + 1 day)
+    run_date: date             # trade date used for T6 (run_date, or next trading day after asof_date)
     weights: dict              # name-level: SPMO, QUAL, SGOV + 11 sleeve names; sums to 1
     sleeves: dict              # SPMO, QUAL, GROWTH, SGOV
     steps: list

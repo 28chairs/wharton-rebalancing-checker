@@ -12,7 +12,7 @@ Input resolution, per file (see INPUT_SCHEMA.md):
 Every output says which source it came from. Numbers are never invented:
 anything without a source is written as a [PENDING PHASE n] placeholder.
 """
-import argparse, datetime as dt, html, json, os, sys
+import argparse, datetime as dt, html, json, os, re, sys
 import numpy as np, pandas as pd
 
 ROOT = "/workspace/wharton"
@@ -355,6 +355,52 @@ def signal_readings(sg):
                            n_signals=int(neg.sum()), n_with_fwd=len(f), start=str(X.index[0]), end=str(X.index[-1]))
     return r
 
+BOOL_TRUE = {"true", "1", "yes", "y", "t"}; BOOL_FALSE = {"false", "0", "no", "n", "f"}
+def parse_bool(v):
+    """Robust True/False parser for Phase 4 flags (executed). Blank/unknown -> None (never guessed)."""
+    if v is None or (isinstance(v, float) and np.isnan(v)): return None
+    if isinstance(v, (bool, np.bool_)): return bool(v)
+    t = str(v).strip().lower()
+    return True if t in BOOL_TRUE else (False if t in BOOL_FALSE else None)
+
+RELEASE_RE = re.compile(r"\b(T[1-6]) released\b")
+def phase4_events(dlog):
+    """One row per Phase 4 run: triggers in effect (triggers_fired) plus triggers RELEASED that run.
+    Phase 4 excludes released triggers from triggers_fired, so a release is read from the reason text
+    ("T1 released ...") or trade_kind containing "release"; an empty triggers_fired is not a mismatch."""
+    key = "run_id" if "run_id" in dlog.columns else "run_date"
+    rows = []
+    for k, g in dlog.groupby(key, sort=False):
+        fired = sorted({t for v in g["triggers_fired"].dropna().astype(str) for t in v.split(";") if t.strip()})
+        rel = sorted({m for v in g["reason"].dropna().astype(str) for m in RELEASE_RE.findall(v)})
+        if "trade_kind" in g.columns and g["trade_kind"].astype(str).str.contains("release", case=False).any() and not rel:
+            rel = ["(release, trigger not named)"]
+        ex = [parse_bool(v) for v in g["executed"]] if "executed" in g.columns else []
+        asof = g["asof_date"].iloc[0] if "asof_date" in g.columns else g["data_timestamp"].iloc[0]
+        rows.append(dict(run=k, run_date=g["run_date"].iloc[0], month=str(asof)[:7], in_effect=";".join(fired), released=";".join(rel),
+                         n_rows=len(g), n_trades=int(g["trade_ticker"].notna().sum()) if "trade_ticker" in g.columns else None,
+                         approval_status=";".join(sorted(set(g["approval_status"].fillna("").astype(str)))),
+                         executed=("True" if ex and all(e is True for e in ex) else "False" if ex and all(e is False for e in ex) else "mixed/blank" if ex else "")))
+    return pd.DataFrame(rows, columns=["run", "run_date", "month", "in_effect", "released", "n_rows", "n_trades", "approval_status", "executed"])
+
+def compare_logs(ev, derived):
+    """Month-by-month comparison of Phase 4 state changes vs the research-engine derived log (T1/T2/T4 only)."""
+    out = []
+    dmap = {str(r.run_date): set(str(r.triggers_changed).split(";")) for r in derived.itertuples()} if len(derived) else {}
+    prev = set()
+    for r in ev.itertuples():
+        cur = set(t for t in r.in_effect.split(";") if t)
+        changed = {t for t in (cur ^ prev) | set(x for x in r.released.split(";") if x.startswith("T")) if t in ("T1", "T2", "T4")}
+        prev = cur
+        d = dmap.get(r.month)
+        out.append(dict(month=r.month, run=r.run, phase4_in_effect=r.in_effect, phase4_released=r.released,
+                        phase4_changes_vs_prev_run=";".join(sorted(changed)),
+                        derived_changes=";".join(sorted(d)) if d is not None else "",
+                        status=("no derived-log month (outside its window)" if d is None and changed else
+                                "match" if d is not None and d == changed else
+                                "MISMATCH" if d is not None else "no change either side")))
+    return pd.DataFrame(out)
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--phase4", help="Phase 4 output dir (decision_log.csv)")
@@ -367,6 +413,7 @@ def main():
     ap.add_argument("--no-appendix", action="store_true",
                     help="skip appendix charts for 1965-07..2026-09 and 2015-11..2026-09")
     ap.add_argument("--strict", action="store_true", help="fail if any Phase 4/5 input falls back to research data")
+    ap.add_argument("--phase4-sample", action="store_true", help="label the Phase 4 log as SAMPLE/FIXTURE data (also automatic when any run_date is in the future)")
     ap.add_argument("--signals-dir", default=CHECKER_STORE, help="Phase 1 store with signals_monthly.csv + signals_latest.json")
     ap.add_argument("--checker-monthly", default=CHECKER_MONTHLY, help="Phase 1 monthly.csv (SPMO/QUAL total returns for the T2 hit rate)")
     a = ap.parse_args()
@@ -419,12 +466,26 @@ def main():
     if dlog is None:
         dlog = research_decision_log(a.start, a.end); dsrc = "research-engine-derived"
         S.log[-1].update(source=dsrc, path=f"{RESEARCH}/engine.py (optimized path, state changes only)", rows=len(dlog))
+    p4_label = ""; p4ev = None; p4cmp = None
+    if dsrc == "phase4":
+        future = pd.to_datetime(dlog["run_date"], errors="coerce") > pd.Timestamp(dt.date.today())
+        is_sample = a.phase4_sample or bool(future.any())
+        p4_label = ("SAMPLE/FIXTURE data (not live decisions)" if is_sample else
+                    "header only: no checker runs logged yet" if len(dlog) == 0 else "live checker runs")
+        dlog.insert(0, "data_kind", "sample/fixture" if is_sample else "live")
+        if "executed" in dlog.columns: dlog["executed"] = dlog["executed"].map(parse_bool)
+        S.log[-1]["source"] = "phase4 (SAMPLE/FIXTURE)" if is_sample else "phase4"
+        p4ev = phase4_events(dlog)
+        p4cmp = compare_logs(p4ev, research_decision_log(a.start, a.end))
     if a.strict:
-        bad = [l["input"] for l in S.log if l["source"] not in ("phase4", "phase5")]
+        bad = [l["input"] for l in S.log if not str(l["source"]).startswith(("phase4", "phase5"))]
         if bad: raise SystemExit(f"--strict: these inputs did not come from Phase 4/5: {bad}")
 
     # ---------- 1. exports
-    write_table(dlog, "decision_log", f"Decision log (source: {dsrc})", ex, sheets)
+    write_table(dlog, "decision_log", f"Decision log (source: {dsrc}{' · ' + p4_label if p4_label else ''})", ex, sheets)
+    if p4ev is not None:
+        write_table(p4ev, "phase4_runs", f"Phase 4 runs: triggers in effect, releases, approval ({p4_label})", ex, sheets)
+        write_table(p4cmp, "phase4_vs_derived", f"Phase 4 log vs research-derived log, T1/T2/T4 state changes by month ({p4_label})", ex, sheets)
     write_table(metrics, "metrics_raw", f"Backtest metrics, raw (source: {msrc})", ex, sheets)
     write_table(fmt_metrics(metrics), "metrics", f"Backtest metrics (source: {msrc})", ex, sheets)
     if episodes is not None:
@@ -498,8 +559,13 @@ def main():
         return "; ".join(f"{x.metric}: research {x.research_value} vs checker {x.checker_value} ({'pass' if str(x['pass']).lower() in ('true','1','pass') else 'FAIL'})" for _, x in r.iterrows())
     def L(trig):
         if dsrc != "phase4": return P4
-        col = "triggers_fired"; n = dlog[dlog[col].astype(str).str.contains(trig)]["run_date"].nunique()
-        return f"{n} run(s) with {trig} fired in the Phase 4 log"
+        if not len(p4ev): return "no runs in Phase 4 log yet (header only)"
+        n = int(p4ev["in_effect"].str.split(";").map(lambda x: trig in x).sum())
+        nr = int(p4ev["released"].str.split(";").map(lambda x: trig in x).sum())
+        appr = p4ev[p4ev["in_effect"].str.split(";").map(lambda x: trig in x)]["approval_status"].unique().tolist()
+        tag = "SAMPLE" if p4_label.startswith("SAMPLE") else "live"
+        return (f"{tag}: in effect in {n} of {len(p4ev)} run(s)" + (f", released in {nr}" if nr else "") +
+                (f"; approval: {', '.join(appr)}" if n else ""))
     T1O = "T1 optimized (defensive tiers + SMA re-entry)"; T1R = "T1 original (deploy SGOV, scaled 10-15%)"
     T2O = "T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)"; T2R = "T2 original (3 mo, shift 17.5 pts, exit on reversal)"
     T4O = "T4 optimized (z>2 & +25% rel. multiple, trim 50%, exit z<0.5)"
@@ -550,7 +616,7 @@ def main():
 
     trig = [
      ("T5 · Section A funding support (priority 1)",
-      "Each January 2029–2032: watch if Section A < 95% of its 7% growth path **and** a 5% forward projection misses the $458,112 reserve. Act only in January 2033: transfer min(shortfall, Section B), SGOV first. Books stay separate.",
+      "Each January 2029–2032: watch if Section A < 95% of its 7% growth path **and** a 5% forward projection misses the $458,112 reserve. Act only in January 2033: transfer min(shortfall, Section B). Books stay separate. **Funding order PENDING Claire's decision:** PRD/research say SGOV first; Phase 4 currently defaults to a full rebalance to Phase 3's post-transfer targets (10/50/5/35 on the remaining value).",
       "Hard requirement: the ten $50,000 payments (2033–2042) must be funded with high certainty. An early SGOV earmark gives up growth.",
       f"Monte Carlo ({t5src}), 2% reserve yield: P(funded with B) {pct(T5('historical',0.02,'no earmark'))} with transfer-in-2033-only vs {pct(T5('historical',0.02,'T5 earmark'))} with early earmark; equity −3%/yr haircut: {pct(T5('haircut',0.02,'no earmark'))} vs {pct(T5('haircut',0.02,'T5 earmark'))}. Model, not a backtest."),
      ("T6 · Horizon glide (priority 2)",
@@ -576,15 +642,16 @@ def main():
     ]
     head = (f"# Section B rebalancing triggers: one-page summary\n\n"
             f"Wharton Global High School Investment Competition 2026–27 · client Laura Gao · Section B ($150,000, 2028–2033). "
-            f"Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT. Metrics source: **{msrc}**; time series: **{tssrc}**; decision log: **{dsrc}**.\n\n"
+            f"Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT. Metrics source: **{msrc}**; time series: **{tssrc}**; decision log: **{dsrc}{" — " + p4_label if p4_label else ""}**.\n\n"
             f"**Combined optimized vs baseline ({primary_label}):** CAGR {pct(M(OPT_CFG,primary_prefix,'CAGR'))} vs {pct(M(BASE_CFG,primary_prefix,'CAGR'))} · vol {pct(M(OPT_CFG,primary_prefix,'Vol'))} vs {pct(M(BASE_CFG,primary_prefix,'Vol'))} · "
             f"Sharpe {num(M(OPT_CFG,primary_prefix,'Sharpe'))} vs {num(M(BASE_CFG,primary_prefix,'Sharpe'))} · max DD {pct(M(OPT_CFG,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))} · "
             f"OOS (2000–) Sharpe {num(M(OPT_CFG,'OOS','Sharpe'))} vs {num(base_oos)}. "
             f"Full-history reference ({full_label}): CAGR {pct(M(OPT_CFG,'FULL','CAGR'))} vs {pct(M(BASE_CFG,'FULL','CAGR'))} · Sharpe {num(M(OPT_CFG,'FULL','Sharpe'))} vs {num(M(BASE_CFG,'FULL','Sharpe'))} · max DD {pct(M(OPT_CFG,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}. "
             f"Checker reproduction (Phase 5): {V('combined')}.\n\n"
-            "Priority when several fire: T5 > T6 > T1 > T4 > T2 > T3. SGOV = max(glide, T1 tier). The checker recommends; a person approves.\n\n")
+            "Priority when several fire: T5 > T6 > T1 > T4 > T2 > T3. SGOV = max(glide, T1 tier). The checker recommends; a person approves.\n\n"
+            + (f"> **Decision log is {p4_label}:** {len(p4ev)} Phase 4 runs, {int(p4ev['n_trades'].sum())} trade rows; approval status: {', '.join(sorted(set(';'.join(p4ev['approval_status']).split(';'))))}; executed: {', '.join(sorted(set(p4ev['executed'])))}. These are illustrative checker outputs, not decisions taken.\n\n" if p4ev is not None and len(p4ev) else ""))
     rows = pd.DataFrame([dict(Trigger=t, Rule=r, Reason=w, **{"Backtest evidence": e},
-                              **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), "Fired in live log (Phase 4)": L(t.split(" ")[0])}) for t, r, w, e in trig])
+                              **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), ("Fired in Phase 4 log (SAMPLE/FIXTURE, not live)" if p4_label.startswith("SAMPLE") else "Fired in live log (Phase 4)"): L(t.split(" ")[0])}) for t, r, w, e in trig])
     summary_md = head + md_table(rows) + "\n\nSources: " + ", ".join(f"`{l['path']}`" for l in S.log if l["source"] != "missing") + \
         ". Proxy data before ETFs exist (see Limits). Not personal investment advice.\n"
     open(f"{sm}/trigger_summary.md", "w").write(summary_md)
@@ -622,6 +689,7 @@ Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT from: metrics **{msr
 ## Regime risk
 - The report leads with {primary_label}. The full-history reference is {full_label}; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
 - Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
+- Trigger 5 execution is **not decided**: whether the January 2033 transfer is funded SGOV-first (PRD) or by a full rebalance to post-transfer targets (current Phase 4 default) is pending Claire's decision. The Monte Carlo models the transfer amount, not which holdings are sold to raise it.
 - Trigger 5 coverage: with Section B's support the reserve was funded in {pct(T5('historical',0.02,'no earmark'))} of resampled paths at a 2% reserve yield, but only {pct(T5('haircut',0.02,'no earmark'))} if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
 
 ## Appendix windows

@@ -10,6 +10,11 @@ Months are `YYYY-MM`; dates are `YYYY-MM-DD`. Extra columns are allowed and pass
 
 ## Phase 4 (Jimmy): `--phase4 DIR`
 
+Current location: `/workspace/wharton/checker/recommend/phase4-export/decision_log.csv` (the export's default DIR; pass it explicitly, the generator does not hardcode it).
+Regenerate from `/workspace/wharton/checker`: `/workspace/venv/bin/python -m recommend --log <log.jsonl> export-phase6 [--out-dir DIR]`.
+Without `--log` the live log is used, which is empty today, so the file is **header only**; the report then says "no checker runs logged yet".
+The current file is built from `recommend/examples/sample_decision_log.jsonl`: **8 FIXTURE runs, all pending approval**.
+
 ### `DIR/decision_log.csv` (append-only checker log, one row per recommended trade; a run with no trades = one row with blank trade fields)
 | column | required | type | meaning |
 |---|---|---|---|
@@ -18,18 +23,29 @@ Months are `YYYY-MM`; dates are `YYYY-MM-DD`. Extra columns are allowed and pass
 | triggers_fired | **yes** | text | `;`-separated trigger ids that fired, e.g. `T6;T2` (empty if none) |
 | reason | **yes** | text | plain-English reason line (PRD §7) |
 | approval_status | **yes** | text | `pending` / `approved` / `rejected` |
-| approved_by, approved_at, executed | recommended | text/date/bool | human approval gate (PRD §8) |
+| approved_by, approved_at, executed | recommended | text/date/bool | human approval gate (PRD §8). `executed` is `True`/`False`; parsed case-insensitively (`true/false`, `1/0`, `yes/no`); blank or anything else = unknown (shown as `mixed/blank`, never guessed) |
 | section_b_value | recommended | float $ | Section B value at run |
 | trade_ticker, trade_side, from_weight, to_weight, amount_usd, shares | recommended | text/float | trade list (PRD §7) |
 | t1_sp500_dd, t1_sp500_close, t1_sma10, t1_state | recommended | float/text | T1 inputs and state |
-| t2_streak_months, t2_cum_shortfall, t2_state, t2_mv_tilt | recommended | int/float/text | T2 inputs, state, logged mean-variance tilt |
+| t2_streak_months, t2_cum_shortfall, t2_state, t2_mv_tilt | recommended | int/float/text | T2 inputs, state, logged mean-variance tilt. `t2_cum_shortfall` is **signed**: the sum of SPMO − S&P monthly returns over the last 3 months, negative = SPMO trailing (same sign as Phase 1 `t2_spmo_minus_spx_month`); T2 needs ≤ −0.015 |
 | t3_fails | recommended | text | e.g. `NWSA:2;SHOP:2;ADSK:1` |
 | t4_relpb_z, t4_relpb_d12, t4_state | recommended | float/text | T4 inputs and state |
 | t5_funding_ratio, t5_projected_gap | recommended | float | T5 watch values |
 | t6_step | recommended | text | e.g. `2 of 10` |
 | not_fired_summary | recommended | text | PRD §7 "Not fired" line |
 
-The trigger summary column "Fired in live log (Phase 4)" counts distinct `run_date`s whose `triggers_fired` contains each trigger id.
+| asof_date, run_id, trade_kind | extra (Phase 4 adds them) | date/text/text | tolerated and passed through; `run_id` groups rows into runs, `asof_date` gives the data month |
+
+Agreed conventions with Phase 4 (Nov 29, 2026):
+- **`triggers_fired` = triggers in effect (fired or active), `;`-joined in PRD priority order; released triggers are excluded.** A run where a trigger is released therefore has an empty (or smaller) `triggers_fired`. The report reads the release from the reason text (`"T1 released ..."`) or a `trade_kind` containing `release`, and counts it as a release, not a missing fire. An empty month is never flagged as a mismatch.
+- `t2_cum_shortfall` is signed (negative = trailing), as above.
+- `executed` is `True`/`False` (robust parsing as above).
+
+How the report uses the log:
+- The summary column counts, per trigger, the runs in which it was in effect and the runs in which it was released, plus their approval status (`exports/phase4_runs.csv`).
+- `exports/phase4_vs_derived.csv` compares T1/T2/T4 state changes month by month (by `asof_date` month; change = trigger entered/left the in-effect set since the previous logged run, or released) against the research-derived log. Months outside the derived log's window are labelled, not flagged.
+- **Sample vs live:** if any `run_date` is in the future, or `--phase4-sample` is passed, the log is labelled **SAMPLE/FIXTURE data (not live decisions)** everywhere (summary header and column title, decision-log title, `data_kind` column, provenance). A header-only file is labelled "no checker runs logged yet".
+- **T5 execution is pending Claire's decision**: Phase 4's default is a full rebalance to Phase 3's post-transfer targets, not SGOV-first (PRD). The summary and limits state it as pending.
 
 ## Phase 5 (Atlas): `--phase5 DIR`
 

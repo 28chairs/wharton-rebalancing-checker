@@ -41,7 +41,7 @@ def test_asof_and_run_date_give_the_same_step(asof, run, step):
 def test_quarter_end_asof_gives_next_quarter_step():
     # the data date 2030-12-31 is in Q4 2030, but the trade is in Q1 2031 -> 2/10, not 1/10
     r = build_targets(TriggerStates(asof_date=date(2030, 12, 31)))
-    assert r.run_date == date(2031, 1, 1) and r.asof_date == date(2030, 12, 31)
+    assert r.run_date == date(2031, 1, 2) and r.asof_date == date(2030, 12, 31)   # NYSE: Jan 1 closed
     assert r.sleeves == A({"SPMO": 0.30, "QUAL": 0.42, "GROWTH": 0.17, "SGOV": 0.11})
 
 
@@ -83,7 +83,7 @@ def _h():
 def test_t5_gate_uses_trade_date_from_asof():
     tgt, h = _h()
     p = plan_transfer(None, 400_000, h, tgt, asof_date=date(2032, 12, 31))   # trade date 2033-01-01
-    assert p["transfer"] == A(58_112) and p["run_date"] == "2033-01-01" and p["asof_date"] == "2032-12-31"
+    assert p["transfer"] == A(58_112) and p["run_date"] == "2033-01-03" and p["asof_date"] == "2032-12-31"
     p = plan_transfer(date(2033, 1, 3), 400_000, h, tgt, asof_date=date(2032, 12, 31))
     assert p["run_date"] == "2033-01-03"
 
@@ -112,7 +112,7 @@ def test_engine_state_last_as_of_is_asof_date():
 def test_engine_result_dict_as_of_is_asof_date():
     res = {"output_version": 2, "as_of": "2030-12-31", "state": STATE, "signals": {}}
     st = states_from_engine(res)
-    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 1)
+    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 2)
     with pytest.raises(ValueError):
         states_from_engine(res, asof_date=date(2030, 11, 30))     # explicit asof disagrees with Phase 2
 
@@ -138,7 +138,7 @@ def test_engine_state_jan_2033():
 def test_states_from_engine_as_of_is_deprecated_fallback():
     with pytest.warns(DeprecationWarning):
         st = states_from_engine({**STATE, "last_as_of": None}, date(2030, 12, 31))
-    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 1)
+    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 2)
     with pytest.warns(DeprecationWarning):                        # agrees with the state: fine
         assert states_from_engine(STATE_V2, date(2030, 12, 31)).run_date == date(2031, 1, 2)
     with pytest.warns(DeprecationWarning), pytest.raises(ValueError):
@@ -149,3 +149,26 @@ def test_phase4_dates_in_notes():
     r = build_targets(TriggerStates(asof_date=date(2030, 12, 31), run_date=date(2031, 1, 2)))
     t = to_phase4_targets(r)
     assert t["notes"]["dates"]["asof_date"] == "2030-12-31" and t["notes"]["dates"]["run_date"] == "2031-01-02"
+
+
+def test_normal_path_reads_state_dates_without_warning():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        st = states_from_engine(STATE_V2)
+    assert (st.asof_date, st.run_date) == (date(2030, 12, 31), date(2031, 1, 2))
+
+
+def test_state_dates_breaking_convention_raise():
+    for asof, run in (("2030-11-30", "2031-01-02"),     # next trading day 2030-12-03 is Q4, run in Q1
+                      ("2031-01-31", "2031-01-02"),     # run before data
+                      ("2030-12-31", "2031-04-01")):    # trade quarter skipped
+        with pytest.raises(ValueError):
+            states_from_engine({**STATE, "asof_date": asof, "last_as_of": asof, "run_date": run})
+
+
+def test_last_trading_day_asof_maps_to_next_quarter():
+    # Phase 1 / Phase 4 fixtures use the last trading day (e.g. Fri 2029-03-30, Good Friday 2029)
+    st = TriggerStates(asof_date=date(2029, 3, 30), run_date=date(2029, 4, 2))
+    assert st.trade_date == date(2029, 4, 2)
+    assert TriggerStates(asof_date=date(2029, 3, 29)).trade_date == date(2029, 4, 2)  # Good Friday skipped
+    assert glide_step_for_asof(date(2030, 9, 27)) == 0        # Fri 09-27 -> next trading day Mon 09-30, still Q3

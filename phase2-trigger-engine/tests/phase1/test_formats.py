@@ -70,3 +70,16 @@ def test_manifest_holdings_source():
     if m["holdings_source"] == "model":
         h = pd.read_csv(LATEST / "holdings.csv", keep_default_na=False)
         assert h.note.str.startswith("MODEL").all()
+
+
+def test_filing_dates_present_and_labelled():
+    t = pd.read_csv(LATEST / "t3_inputs.csv", keep_default_na=False)
+    for pre in ("", "prior_"):
+        has = t[pre + "filing_date"] != ""
+        assert set(t[pre + "filing_date_source"]) <= schema.FILING_DATE_SOURCES
+        assert (t.loc[has, pre + "filing_date_source"] != "").all() and (t.loc[~has, pre + "filing_date_source"] == "").all()
+        pe = t[("prior_" if pre else "") + "period_end"]
+        assert (t.loc[has, pre + "filing_date"] > pe[has]).all()          # filed after the period it reports
+        assert (t.loc[has, pre + "filing_date"] != pe[has]).all()          # never the period end
+    for v in ("filing_date_source", "sec_edgar_first_after_period", "yfinance_earnings_date", "FILING_DATE_MISSING"):
+        assert v in DOC

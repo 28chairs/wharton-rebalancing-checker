@@ -34,15 +34,31 @@ cd /workspace/wharton/checker && /workspace/venv/bin/python -m checker.pipeline
 This rewrites `checker/store/signals_monthly.csv`, `signals_latest.json` and `snapshots/latest/monthly.csv` (see `checker/DATA_FORMATS.md`).
 Use `--signals-dir DIR` / `--checker-monthly FILE` on the report command to point at a specific snapshot instead.
 
+## 1c. Refresh the Phase 4 decision log
+```
+cd /workspace/wharton/checker
+/workspace/venv/bin/python -m recommend --log <log.jsonl> export-phase6 --out-dir /workspace/wharton/checker/recommend/phase4-export
+```
+- Use `/workspace/venv` (the wharton-checker venv lacks numpy/pandas).
+- `--log recommend/examples/sample_decision_log.jsonl` rebuilds today's file: 8 **fixture** runs, all pending. The report labels it SAMPLE/FIXTURE automatically (run dates are in the future); add `--phase4-sample` to force the label.
+- Without `--log` the export reads the live log, which is empty today: you get a **header-only** `decision_log.csv`, which means no live checker runs yet. The report then shows "no runs in Phase 4 log yet (header only)".
+- The default export folder is `recommend/phase4-export/`; pass whatever folder Phase 4 uses to `--phase4`, nothing is hardcoded.
+
+Today's run (Phase 5 still pending, so no `--strict`):
+```
+cd /workspace/wharton/report
+/workspace/venv/bin/python tools/generate_report.py --phase4 /workspace/wharton/checker/recommend/phase4-export/
+```
+
 ## 2. Produce fresh Phase 4 and Phase 5 output
 Have Phase 4 write `decision_log.csv` and Phase 5 write the files listed in `INPUT_SCHEMA.md`, e.g. to
-`/workspace/wharton/phase4_out/` and `/workspace/wharton/phase5_out/` (any folder name except dist/build/out/coverage/target).
+`/workspace/wharton/checker/recommend/phase4-export/` (Phase 4's default) and `/workspace/wharton/phase5_out/` (any folder name except dist/build/out/coverage/target).
 
 ## 3. Regenerate the report from them (final run uses --strict)
 ```
 cd /workspace/wharton/report
 /workspace/venv/bin/python tools/generate_report.py \
-  --phase4 /workspace/wharton/phase4_out \
+  --phase4 /workspace/wharton/checker/recommend/phase4-export \
   --phase5 /workspace/wharton/phase5_out \
   --strict
 ```
@@ -53,6 +69,7 @@ column stops with `[schema] ... missing required columns`.
 1. Console JSON: `metrics`, `timeseries`, `decision_log` should all say `phase5` / `phase4`;
    `consistency_all_match` must be `true` (time series reproduce the metrics table's headline 1996–now CAGR and max DD within 0.1 pt).
 1b. `exports/provenance.csv`: rows `signals`, `signals_latest`, `spmo_qual_monthly_returns` should say `phase1`, with today's timestamp.
+1c. `grep -c "SAMPLE/FIXTURE" summary/trigger_summary.md` → must be 0 for the submission (the log must be live runs, not fixtures). Check T5 wording against Claire's funding-order decision.
 2. `grep -c "PENDING PHASE" summary/trigger_summary.md` → should be 0 for the final submission.
 3. Open `charts/*.png`, `summary/trigger_summary.html`, `summary/limits.html`, `exports/report_tables.xlsx`.
 4. `exports/provenance.csv` lists the exact file and timestamp behind every number: cite it in the appendix.

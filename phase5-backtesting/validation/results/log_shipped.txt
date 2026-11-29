@@ -2,3 +2,87 @@
 [oos_etf_2015] 0.1s
 [episodes] 0.5s
 [episode_data] 0.0s
+[rolling_5y] 86.9s
+[t5_mc] 67.3s
+status                     FAIL  N/A  PASS
+group          acceptance                 
+episode_data   secondary      0    0    27
+episode_trades primary        0    0     6
+               secondary      0    0    10
+episodes       primary        5    4     7
+               secondary      0    3    12
+full_period    primary        0    3     6
+               secondary      1   29    33
+full_period_is primary        0    3     6
+               secondary      0   29    34
+headline_1996  primary        0    3     6
+oos_2000_2026  primary        1    3     5
+               secondary      1   29    33
+oos_etf_2015   primary        1    3     5
+               secondary      1   11    21
+prd_acceptance primary        0    0     6
+rolling_5y     primary        4    0     4
+               secondary     32    0    17
+t5_mc          primary        1    0     1
+               secondary     12    0    23
+{"verdict": "FAIL", "primary_pass": 52, "primary_total": 64, "all_pass": 262, "all_total": 321, "drift": [], "notes": ["policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original"]}
+                                                             id acceptance    target     reproduced status
+198                              full_period.optimized.turnover  secondary      0.81         0.8201   FAIL
+210                              oos_2000_2026.optimized.Sharpe    primary      0.68       0.685264   FAIL
+214                            oos_2000_2026.optimized.turnover  secondary      0.82       0.836073   FAIL
+245                         oos_etf_2015.etf_qqq.optimized.CAGR    primary     0.148       0.147493   FAIL
+271                    oos_etf_2015.etf_basket.optimized.Calmar  secondary      0.74       0.734449   FAIL
+280             rolling_5y.baseline.end_15-55-10-20.start_36.P5  secondary  152400.0  152530.777371   FAIL
+281         rolling_5y.baseline.end_15-55-10-20.start_36.Median  secondary  272400.0  272500.581628   FAIL
+282           rolling_5y.baseline.end_15-55-10-20.start_36.Mean  secondary  272000.0  271795.172187   FAIL
+283            rolling_5y.baseline.end_15-55-10-20.start_36.P95  secondary  425200.0  425870.998547   FAIL
+285    rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_P5  secondary    -0.175      -0.174243   FAIL
+286   rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_IQR  secondary     0.298       0.296473   FAIL
+287              rolling_5y.baseline.end_10-50-5-35.start_33.P5  secondary  153400.0  153695.919536   FAIL
+288          rolling_5y.baseline.end_10-50-5-35.start_33.Median  secondary  272200.0  271712.102734   FAIL
+289            rolling_5y.baseline.end_10-50-5-35.start_33.Mean  secondary  268200.0  267910.966285   FAIL
+290             rolling_5y.baseline.end_10-50-5-35.start_33.P95  secondary  415200.0  413282.355031   FAIL
+292     rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_P5  secondary     -0.16      -0.152677   FAIL
+293    rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_IQR  secondary     0.264       0.261622   FAIL
+295             rolling_5y.optimized.end_none.start_none.Median  secondary  261200.0  261311.541326   FAIL
+298             rolling_5y.optimized.end_none.start_none.P_loss  secondary     0.004       0.002963   FAIL
+299        rolling_5y.optimized.end_none.start_none.seg31_33_P5  secondary    -0.094      -0.093212   FAIL
+300       rolling_5y.optimized.end_none.start_none.seg31_33_IQR  secondary     0.297       0.296227   FAIL
+302        rolling_5y.optimized.end_15-55-10-20.start_36.Median  secondary  260700.0   260568.09649   FAIL
+303          rolling_5y.optimized.end_15-55-10-20.start_36.Mean  secondary  269600.0  269495.548074   FAIL
+304           rolling_5y.optimized.end_15-55-10-20.start_36.P95  secondary  421400.0  419716.294138   FAIL
+305        rolling_5y.optimized.end_15-55-10-20.start_36.P_loss  secondary     0.004       0.002963   FAIL
+306   rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_P5  secondary    -0.088      -0.085425   FAIL
+307  rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_IQR  secondary     0.268       0.269895   FAIL
+309         rolling_5y.optimized.end_10-50-5-35.start_33.Median    primary  260800.0  260078.774953   FAIL
+310           rolling_5y.optimized.end_10-50-5-35.start_33.Mean    primary  266100.0  265878.103537   FAIL
+311            rolling_5y.optimized.end_10-50-5-35.start_33.P95    primary  407600.0  406842.520621   FAIL
+314   rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR    primary     0.244       0.240812   FAIL
+315             rolling_5y.optimized.end_10-50-5-35.start_24.P5  secondary  175600.0  175543.265996   FAIL
+316         rolling_5y.optimized.end_10-50-5-35.start_24.Median  secondary  258400.0  257976.192991   FAIL
+317           rolling_5y.optimized.end_10-50-5-35.start_24.Mean  secondary  263700.0  263434.066014   FAIL
+318            rolling_5y.optimized.end_10-50-5-35.start_24.P95  secondary  399100.0  398295.854824   FAIL
+320    rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_P5  secondary     -0.08      -0.078029   FAIL
+322            rolling_5y.optimized.end_20-60-10-10.start_33.P5  secondary  177000.0  177122.064013   FAIL
+323        rolling_5y.optimized.end_20-60-10-10.start_33.Median  secondary  261200.0  261331.199083   FAIL
+325           rolling_5y.optimized.end_20-60-10-10.start_33.P95  secondary  427100.0  426027.798146   FAIL
+326        rolling_5y.optimized.end_20-60-10-10.start_33.P_loss  secondary     0.004       0.002963   FAIL
+327   rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_P5  secondary    -0.085      -0.084207   FAIL
+332        t5_mc.historical.y0.02.transfer_2033.P_funded_with_B    primary     0.942         0.9426   FAIL
+333                  t5_mc.historical.y0.02.transfer_2033.C_P10  secondary   66500.0   66326.204005   FAIL
+334               t5_mc.historical.y0.02.transfer_2033.C_median  secondary  418500.0  418083.038125   FAIL
+339                     t5_mc.historical.y0.02.earmark.C_median  secondary  411100.0   410751.93678   FAIL
+343                 t5_mc.historical.y0.025.transfer_2033.C_P10  secondary   76100.0   75894.762861   FAIL
+344              t5_mc.historical.y0.025.transfer_2033.C_median  secondary  428000.0  427651.596981   FAIL
+348                  t5_mc.historical.y0.03.transfer_2033.C_P10  secondary   85300.0   85132.593229   FAIL
+349               t5_mc.historical.y0.03.transfer_2033.C_median  secondary  437300.0   436889.42735   FAIL
+354                  t5_mc.haircut.y0.02.transfer_2033.C_median  secondary  286800.0  286395.580873   FAIL
+359                        t5_mc.haircut.y0.02.earmark.C_median  secondary  275500.0  274934.019151   FAIL
+363                     t5_mc.haircut.y0.03.transfer_2033.C_P10  secondary    5200.0    5017.694307   FAIL
+364                  t5_mc.haircut.y0.03.transfer_2033.C_median  secondary  305600.0  305201.970097   FAIL
+366                                         t5_mc.stress.B_2013  secondary  200460.0  200321.688754   FAIL
+378                        episodes.egfc.optimized.total_return    primary    -0.284      -0.282578   FAIL
+382                    episodes.e2009mom.optimized.total_return    primary     0.338        0.33907   FAIL
+385                      episodes.ecovid.optimized.total_return    primary     0.184       0.182569   FAIL
+387                       episodes.e2022.optimized.total_return    primary    -0.193      -0.193566   FAIL
+395                          episodes.ecovid.optimized.worst_dd    primary    -0.133      -0.133655   FAIL

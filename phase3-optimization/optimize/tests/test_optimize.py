@@ -254,16 +254,18 @@ def test_t2_plus_t4_qual_reaches_60():
     assert r.checks["ok"]
 
 
-def test_t2_t4_then_t1_scales_equities_backtest_mode():
-    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1), BTM)
+def test_t2_t4_then_t1_scales_equities_backtest_mode_is_default():
+    assert DEFAULTS["equity_adjustment_mode"] == "backtest"
+    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1))
+    assert r.weights == A(build_targets(S(t2_active=True, t4_active=True, t1_tier=1), BTM).weights)
     k = 0.65 / 0.95
     assert r.sleeves["QUAL"] == A(0.60 * k) and r.sleeves["SPMO"] == A(0.25 * k)
     assert r.sleeves["SGOV"] == A(0.35)
     assert [s.trigger for s in r.steps] == ["BASE", "T4", "T2", "T1"]
 
 
-def test_t1_first_prd_literal_mode_default():
-    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1))
+def test_t1_first_prd_literal_mode_switch():
+    r = build_targets(S(t2_active=True, t4_active=True, t1_tier=1), {"equity_adjustment_mode": "prd_literal"})
     assert [s.trigger for s in r.steps] == ["BASE", "T1", "T4", "T2"]
     k = 0.65 / 0.95
     assert r.sleeves["SGOV"] == A(0.35)
@@ -296,7 +298,7 @@ def test_t3_bigger_cut_than_t4_applies_excess_only():
                       {"t3_cut_fraction_all_three": 0.75})
     assert r.weights["NWSA"] == A(0.015 * 0.25)
     assert r.sleeves["QUAL"] == A(0.50 + 0.015 * 0.25)
-    r2 = build_targets(S(t4_active=True, t3={"NWSA": T3Name(fails=2, confirmed=True, cut_fraction=0.75)}))
+    r2 = build_targets(S(t4_active=True, t3={"NWSA": T3Name(fails=3, confirmed=True, cut_fraction=0.75)}))
     assert r2.weights == A(r.weights)
 
 
@@ -460,3 +462,36 @@ def test_from_dict_roundtrip_json():
     assert r.sleeves["SGOV"] == A(0.11)
     with pytest.raises(ValueError):
         TriggerStates.from_dict({"run_date": "2031-01-02", "bogus": 1})
+
+
+# ------------------------------------------------------------------ T3 exit (reviewer choice, all 3 fail)
+def test_t3_exit_all_three_fail_goes_to_zero_into_qual():
+    r = build_targets(S(t3={"SHOP": T3Name(fails=3, confirmed=True, cut_fraction=1.0)}))
+    assert r.weights["SHOP"] == 0.0 and r.weights["QUAL"] == A(0.40 + 0.015)   # PRD §4 T3: proceeds -> QUAL
+    assert sum(r.weights.values()) == A(1.0) and r.checks["ok"]
+
+
+def test_t3_exit_with_t4_takes_larger_cut_once():
+    r = build_targets(S(t4_active=True, t3={"SHOP": T3Name(fails=3, confirmed=True, cut_fraction=1.0)}))
+    assert r.weights["SHOP"] == 0.0
+    assert r.sleeves["GROWTH"] == A(0.10 - 0.0075) and r.sleeves["QUAL"] == A(0.50 + 0.0075)
+
+
+def test_t3_exit_with_fewer_than_three_fails_rejected():
+    for n in (2,):
+        with pytest.raises(ValueError):
+            build_targets(S(t3={"SHOP": T3Name(fails=n, confirmed=True, cut_fraction=1.0)}))
+
+
+def test_t3_exit_unconfirmed_is_not_applied():
+    r = build_targets(S(t3={"SHOP": T3Name(fails=3, confirmed=False, cut_fraction=1.0)}))
+    assert r.weights["SHOP"] == A(0.015)
+
+
+# ------------------------------------------------------------------ mode vs shared toml
+def test_shared_toml_mode_is_reported_not_applied():
+    cfg = {"_shared_equity_adjustment_mode": "prd_literal"}
+    r = build_targets(S(t2_active=True, t1_tier=1), cfg)
+    k = 0.65 / 0.95
+    assert r.sleeves["SPMO"] == A(0.25 * k)            # backtest order: T2 then T1 scales
+    assert any("Phase 3 owns this choice" in n for n in r.notes)

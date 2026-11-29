@@ -149,7 +149,7 @@
       "dates": {
         "asof_date": "2026-10-31",
         "run_date": "2026-11-02",
-        "glide_keyed_on": "quarter of (asof_date + 1 day) = quarter of run_date"
+        "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"
       }
     }
   },

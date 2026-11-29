@@ -45,7 +45,7 @@ def states_from_engine(engine: Any, as_of: Optional[date] = None, *, asof_date: 
     Phase 2 and the caller give a date they must agree (ValueError otherwise).
     `as_of` (2nd positional) is DEPRECATED: it means the DATA date (Phase 2's as_of) and is
     used only as a fallback for asof_date. If run_date is still unknown, TriggerStates uses
-    asof_date + 1 day as the trade date.
+    the next trading day after asof_date as the trade date.
 
     T3 cuts: review "confirmed" -> applied; "pending" -> reported, not applied;
     "rejected" -> ignored. fails = len(failed_tests). action "halve" -> config cut
@@ -79,7 +79,10 @@ def states_from_engine(engine: Any, as_of: Optional[date] = None, *, asof_date: 
         if action in (None, "halve"):
             frac = float(cf) if cf else None  # None -> config t3_cut_fraction (Phase 3 owns sizes)
         elif action == "exit":
-            frac = 1.0                         # reviewer's choice, gated by Phase 2 (all 3 failed)
+            nf = len(c.get("failed_tests") or ())
+            if nf < 3:
+                raise ValueError(f"T3 {name}: action 'exit' needs all 3 tests failed, got {nf}")
+            frac = 1.0                         # reviewer's choice: name -> 0, proceeds to QUAL
         else:
             raise ValueError(f"unknown T3 action {action!r} for {name}")
         t3[name] = T3Name(fails=len(c.get("failed_tests") or ()), confirmed=(review == "confirmed"),
@@ -128,7 +131,7 @@ def to_phase4_targets(result: TargetResult, transfer_plan: Optional[dict] = None
     notes: dict = {"checks": result.checks, "notes": list(result.notes),
                    "dates": {"asof_date": result.asof_date.isoformat() if result.asof_date else None,
                              "run_date": result.run_date.isoformat(),
-                             "glide_keyed_on": "quarter of (asof_date + 1 day) = quarter of run_date"}}
+                             "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"}}
     if result.mv_tilt is not None:
         notes["t2_mv_tilt"] = result.mv_tilt
         if result.mv_tilt.get("status") == "ok":

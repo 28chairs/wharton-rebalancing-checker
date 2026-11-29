@@ -72,12 +72,16 @@ DEFAULTS = {
     "tolerance": 1e-9,
     # T3 when all 3 tests fail: OPT says exit, PRD says halve -> PRD wins (matches thresholds.toml).
     "t3_cut_fraction_all_three": 0.5,
-    # Order of T1 vs the T4/T2/T3 point shifts (same names/values as thresholds.toml
-    # [resolver].equity_adjustment_mode):
-    #   "prd_literal" = PRD §5 wording: T6 then T1, then T4/T2/T3 adjust the remaining equities
-    #   "backtest"    = BT engine.py + OPT conflict rules 2-3: T4/T2/T3 first, then T1 scales.
-    # Only T2 gives a different answer (T4/T3 are proportional). FLAGGED.
-    "equity_adjustment_mode": "prd_literal",
+    # Order of T1 vs the T4/T2/T3 point shifts. Coordinator decision (2026-11-29): default =
+    # what /workspace/wharton/backtest/engine.py does, so Phase 5 reproduces the research:
+    # run() builds tw = glide(i) -> T4 trim (tw[2] -> QUAL) -> T2 shift (tw[0] -> QUAL) ->
+    # T1 defend: c = max(tw[3], tier SGOV); tw[:3] = eq * (1 - c) / eq.sum()  (T1 LAST).
+    #   "backtest"    (default) = T4/T3/T2 shift the full-equity mix, then T1 scales equities.
+    #                             Also OPT conflict rule 2 ("QUAL can reach 60% before T1 scales").
+    #   "prd_literal" (switch)  = PRD §5 wording: T6, T1, then T4/T2/T3 on the remaining equities.
+    # Only T2 gives a different answer (T4/T3 are proportional). Phase 3 owns this choice, so
+    # thresholds.toml [resolver].equity_adjustment_mode is NOT applied (only reported in notes).
+    "equity_adjustment_mode": "backtest",
     # T6 step counting. Coordinator decision (2026-11-29): default lands the end mix in
     # January 2033 (PRD §4 T6 "by January 2033"; OPT §3d / BT glide end at Jan 2033), with
     # Q4 2030 as the first move.
@@ -124,7 +128,8 @@ def shared_overrides(path: Path | str | None = None) -> dict:
          ("t5", "growth_path_base_year"): "t5_path_start_year", ("t5", "growth_path_rate"): "t5_path_growth",
          ("t5", "watch_funded_ratio"): "t5_watch_fr", ("t5", "projection_rate"): "t5_projection_growth",
          ("t5", "action_year"): "t5_transfer_year", ("t5", "check_month"): "t5_transfer_month",
-         ("resolver", "equity_adjustment_mode"): "equity_adjustment_mode"}
+         # Phase 3 owns conflict resolution: the toml value is kept for information only.
+         ("resolver", "equity_adjustment_mode"): "_shared_equity_adjustment_mode"}
     for (sec, key), mine in m.items():
         if key in t.get(sec, {}):
             o[mine] = t[sec][key]

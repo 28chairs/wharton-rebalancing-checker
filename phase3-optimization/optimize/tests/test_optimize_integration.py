@@ -25,7 +25,8 @@ def test_shared_config_agrees_with_prd_defaults():
         assert o[k] == A(DEFAULTS[k]) if not isinstance(DEFAULTS[k], tuple) else o[k] == DEFAULTS[k], k
     assert o["t1_sgov_by_tier"] == {1: 0.35, 2: 0.50}
     assert o["t6_end_mix"] == A(DEFAULTS["t6_end_mix"])
-    assert o["equity_adjustment_mode"] in ("prd_literal", "backtest")
+    assert o["_shared_equity_adjustment_mode"] in ("prd_literal", "backtest")
+    assert "equity_adjustment_mode" not in o            # Phase 3 owns the T1-order choice
 
 
 def test_shared_config_missing_file_is_empty(tmp_path):
@@ -146,7 +147,7 @@ def test_phase4_contract_accepts_our_targets_quarterly():
     t4 = to_phase4_targets(r)
     assert t4["glide_step"] == {"quarter": 2, "of": 10}
     assert t4["notes"]["dates"] == {"asof_date": "2030-12-31", "run_date": "2031-01-02",
-                                    "glide_keyed_on": "quarter of (asof_date + 1 day) = quarter of run_date"}
+                                    "glide_keyed_on": "quarter of run_date (= next trading day after asof_date)"}
     d["targets"] = t4
     d.update(phase4_run_fields(r))
     assert phase4_run_fields(r) == {"run_date": "2031-01-02", "asof_date": "2030-12-31"}
@@ -199,3 +200,28 @@ def test_states_from_engine_t3_action_and_rereview():
     e["t3"]["cuts"]["NWSA"]["action"] = "trim"
     with pytest.raises(ValueError):
         states_from_engine(e)
+
+
+@pytest.mark.parametrize("mode", ["backtest", "prd_literal"])
+def test_all_phase4_fixtures_reproduced(mode):
+    """Rebuild every recommend/ fixture's target weights from its trigger statuses and dates.
+    None of them has T1 and T2 active together, so the mode change does not move them."""
+    import glob
+    from optimize import T3Name
+    files = sorted(glob.glob(str(ROOT / "recommend" / "tests" / "fixtures" / "*.json")))
+    if not files:
+        pytest.skip("no Phase 4 fixtures")
+    for f in files:
+        d = json.loads(Path(f).read_text())
+        trig = {(x.get("id") or x.get("trigger")).upper(): x for x in d["triggers"]}
+        on = lambda k: trig.get(k, {}).get("status") in ("fired", "active")
+        tw = d["targets"]["weights"]
+        t1 = (2 if tw["SGOV"] >= 0.5 - 1e-9 else 1) if on("T1") else 0
+        t3 = {a["ticker"]: T3Name(2, True) for a in d["targets"].get("adjustments", [])
+              if a["trigger"] == "T3" and a["delta"] < 0}
+        asof = d.get("asof_date") or d["data_timestamp"][:10]
+        st = TriggerStates(asof_date=date.fromisoformat(asof), run_date=date.fromisoformat(d["run_date"]),
+                           t1_tier=t1, t2_active=on("T2"), t4_active=on("T4"), t3=t3)
+        assert not (st.t1_tier and st.t2_active), f"{f}: T1+T2 fixture - mode would matter"
+        r = build_targets(st, {"equity_adjustment_mode": mode})
+        assert r.weights == A(tw, abs=1e-6), Path(f).name

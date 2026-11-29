@@ -59,7 +59,7 @@ def plan_transfer(run_date: Optional[date], a_value: float, b_holdings: dict, b_
     most overweight holdings (vs `b_targets` at the post-transfer value B - T), then
     pro-rata across what is left.
 
-    run_date:   trade date (January 2033). May be None if asof_date is given (then asof + 1 day).
+    run_date:   trade date (January 2033). May be None if asof_date is given (then the next trading day after asof).
     asof_date:  data date the A and B values are from (normally 2032-12-31). Optional.
     b_holdings: Section B dollars by name (SPMO, QUAL, SGOV, sleeve names).
     b_targets:  Section B target weights after the transfer (normally build_targets(...).weights

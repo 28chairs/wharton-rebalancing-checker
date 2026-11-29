@@ -1,6 +1,6 @@
 {
  "adapter": "checker_shipped",
- "when": "2026-11-29T12:15:36",
+ "when": "2026-11-29T12:19:52",
  "groups": [
   "full_period",
   "oos_etf_2015",
@@ -10,18 +10,18 @@
   "t5_mc"
  ],
  "timing_s": {
-  "full_period": 2.4,
+  "full_period": 2.3,
   "oos_etf_2015": 0.1,
   "episodes": 0.5,
   "episode_data": 0.0,
-  "rolling_5y": 90.6,
-  "t5_mc": 69.1
+  "rolling_5y": 86.9,
+  "t5_mc": 67.3
  },
  "inputs": "research_snapshot/data.py build_long()",
  "code_hash": "d607d80f500a",
- "primary_pass": 51,
+ "primary_pass": 52,
  "primary_total": 64,
- "all_pass": 257,
+ "all_pass": 262,
  "all_total": 321,
  "drift": [],
  "notes": [

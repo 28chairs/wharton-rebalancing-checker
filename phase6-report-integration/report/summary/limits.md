@@ -1,6 +1,6 @@
 # Limits of the rebalancing checker evidence
 
-Generated 2026-11-29 12:09 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
+Generated 2026-11-29 12:20 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
 
 ## Data
 - **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
@@ -28,6 +28,7 @@ Generated 2026-11-29 12:09 PT from: metrics **research-fallback**, Monte Carlo *
 ## Regime risk
 - The report leads with HEADLINE 1996-01..2026-09. The full-history reference is FULL 1965-07..2026-09; the real-ETF window (2015-11..2026-09) is an appendix view. Evidence is mostly from US large caps. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
 - Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
+- Trigger 5 execution is **not decided**: whether the January 2033 transfer is funded SGOV-first (PRD) or by a full rebalance to post-transfer targets (current Phase 4 default) is pending Claire's decision. The Monte Carlo models the transfer amount, not which holdings are sold to raise it.
 - Trigger 5 coverage: with Section B's support the reserve was funded in 94.2% of resampled paths at a 2% reserve yield, but only 88.7% if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
 
 ## Appendix windows

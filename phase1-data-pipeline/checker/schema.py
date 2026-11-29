@@ -8,7 +8,9 @@ T3_INPUTS = ["ticker", "basis", "official", "period_end", "prior_period_end",
              "eps", "eps_prior", "eps_change", "eps_status", "eps_reason",
              "roe", "roe_prior", "roe_change_pts", "roe_status", "roe_reason",
              "debt_ebitda", "debt_ebitda_prior", "debt_ebitda_change", "debt_ebitda_status", "debt_ebitda_reason",
-             "n_evaluable"]
+             "n_evaluable", "filing_date", "filing_form", "filing_date_source",
+             "prior_filing_date", "prior_filing_form", "prior_filing_date_source"]
+FILING_DATE_SOURCES = {"sec_edgar", "sec_edgar_first_after_period", "yfinance_earnings_date", ""}
 T3_BASIS_OFFICIAL = "annual"
 T3_BASIS_EARLY = "quarterly_yoy_early_warning"
 T3_STATUS = {"evaluable", "not_evaluable"}
@@ -22,7 +24,8 @@ HOLDINGS = ["as_of", "section", "ticker", "shares", "price", "price_date", "mark
 WARNING_FIELDS = ["code", "severity", "dataset", "ticker", "triggers", "message", "last_date", "detail"]
 WARNING_CODES = {"FETCH_FAILED", "FALLBACK_SOURCE", "MISSING_TICKER", "STALE", "GAP", "NAN",
                  "INSUFFICIENT_HISTORY", "FUNDAMENTALS_MISSING", "PROXY", "HOLDINGS_MISMATCH",
-                 "HOLDINGS_PRICE_STALE", "HOLDINGS_INVALID", "HOLDINGS_MODEL"}
+                 "HOLDINGS_PRICE_STALE", "HOLDINGS_INVALID", "HOLDINGS_MODEL",
+                 "FILING_DATE_MISSING", "FILING_DATE_FALLBACK"}
 SEVERITIES = {"error", "warn", "info"}
 SNAPSHOT_FILES = {
     "prices_daily.csv": PRICES_DAILY, "monthly.csv": MONTHLY, "fundamentals.csv": FUNDAMENTALS,

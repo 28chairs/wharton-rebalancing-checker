@@ -74,7 +74,7 @@ def glide_step(run_date: date, cfg: dict | None = None) -> int:
 
 def glide_step_for_asof(asof_date: date, cfg: dict | None = None) -> int:
     """Glide step for trades made after data date `asof_date` (dates.py convention):
-    the step of the quarter containing asof_date + 1 day. asof 2030-12-31 -> 2/10."""
+    the step of the quarter containing the next trading day after asof_date. asof 2030-12-31 -> 2/10."""
     return glide_step(implied_trade_date(asof_date), cfg)
 
 
@@ -144,6 +144,10 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
     mode = cfg["equity_adjustment_mode"]
     if mode not in ("prd_literal", "backtest"):
         raise ValueError(f"unknown equity_adjustment_mode {mode!r}")
+    shared_mode = cfg.get("_shared_equity_adjustment_mode")
+    if shared_mode and shared_mode != mode and states.t1_tier and states.t2_active:
+        notes.append(f"config/thresholds.toml [resolver] says {shared_mode!r} but Phase 3 uses {mode!r} "
+                     "(Phase 3 owns this choice); the T1 + T2 weights follow Phase 3")
     if mode == "prd_literal" and states.t1_tier:
         w = _apply_t1(w, states.t1_tier, cfg, steps, notes)
 
@@ -157,6 +161,10 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
             notes.append(f"T3 {name}: failed tests changed after the review; a person should look again")
         if r.fails >= cfg["t3_min_fails"]:
             if r.confirmed:
+                if r.cut_fraction is not None and r.cut_fraction > cfg["t3_cut_fraction_all_three"] + 1e-12 \
+                        and r.fails < 3:
+                    # PRD halves; a deeper cut (reviewer "exit" = 1.0) is allowed only when all 3 fail
+                    raise ValueError(f"T3 {name}: cut {r.cut_fraction} (exit) needs all 3 tests failed, got {r.fails}")
                 if r.cut_fraction is not None:
                     t3f[name] = r.cut_fraction
                 elif r.fails >= 3:

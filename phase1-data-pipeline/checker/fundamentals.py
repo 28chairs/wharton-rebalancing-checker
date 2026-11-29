@@ -124,12 +124,18 @@ def t3_inputs(fund: pd.DataFrame) -> pd.DataFrame:
                 r[f"{k}_status"] = "evaluable" if reason == "" else "not_evaluable"
                 r[f"{k}_reason"] = reason
             r["n_evaluable"] = sum(r[f"{k}_status"] == "evaluable" for k in ("eps", "roe", "debt_ebitda"))
+            for c in ("filing_date", "filing_form", "filing_date_source", "prior_filing_date",
+                      "prior_filing_form", "prior_filing_date_source"):
+                r[c] = None   # filled by sec.attach_filing_dates
             out.append(r)
     return pd.DataFrame(out, columns=T3_INPUTS)
 
 
 def load_fundamentals(tickers=None, run_date: dt.date | None = None, live: bool = True,
-                      fetcher=fetch_yf_statements):
+                      fetcher=fetch_yf_statements, filing_dates: bool = True, sec_earnings_fallback="default"):
+    if sec_earnings_fallback == "default":
+        from .sec import yf_earnings_date
+        sec_earnings_fallback = yf_earnings_date if live else None
     tickers = tickers or config.SLEEVE
     run_date = run_date or dt.date.today()
     warns, frames = [], []
@@ -159,6 +165,11 @@ def load_fundamentals(tickers=None, run_date: dt.date | None = None, live: bool 
     fund = (pd.concat(frames, ignore_index=True) if frames else pd.DataFrame(columns=FUNDAMENTALS))
     fund = fund.sort_values(["ticker", "freq", "period_end"]).reset_index(drop=True)
     t3 = t3_inputs(fund)
+    if filing_dates:
+        from .sec import attach_filing_dates
+        t3, fw, _ = attach_filing_dates(t3, live=live, earnings_fallback=sec_earnings_fallback)
+        t3 = t3[T3_INPUTS]
+        warns += fw
     for t in tickers:
         g = fund[(fund.ticker == t) & (fund.freq == "Q")]
         if len(g):
