@@ -153,7 +153,7 @@ The 15–20% band was the most dangerous next year, so defending is justified th
 
 ### Trigger 5: Funding support for Section A
 - **Original:** at FR < 0.95 with a projected shortfall, earmark the present value of the shortfall in SGOV inside Section B.
-- **Optimized:** monitor every January; make a single transfer of min(shortfall, B) in January 2033, paid from Section B's SGOV first. The books stay separate.
+- **Optimized:** monitor every January; make a single transfer of min(shortfall, B) in January 2033, raised by proportional sales of every overweight Section B holding (approved deviation from SGOV-first, signed off by Claire Huang, Nov 29, 2026). The books stay separate.
 - **Why:** in a 10,000-path block bootstrap (2007–2026 returns), the early earmark reduced P(funded) from 94.2% to 93.5%, and from 88.7% to 87.7% with a −3%/yr equity haircut. It also lowered the median facility contribution (from \$418.5k to \$411.1k in the historical case). The glide path already builds Section B's SGOV to 35% by 2033. In the GFC stress path, Section A ends about \$66k short, and Section B's \$200k covers it.
 
 ### Trigger 6: Horizon glide

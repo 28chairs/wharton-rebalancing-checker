@@ -3,6 +3,8 @@
 **Client:** Laura Gao · **Team:** Wharton Global High School Investment Competition 2026–27
 **Status:** Draft v3 · **Source for the trigger rules:** `optimized-triggers.md` and `trigger-market-research.md`
 
+**Approved deviation (Nov 29, 2026, signed off by Claire Huang):** the January 2033 transfer is raised by selling down every overweight holding in Section B proportionally (sized to each holding's overweight against target), not from SGOV first. SGOV-first remains an optional setting.
+
 **v3 change note (Nov 29, 2026):** The Phase 6 report and the Phase 5 headline comparison now lead with January 1996–September 2026, not the full 1965–2026 history or the 2015+ real-ETF window. Those two windows remain available as reference or appendix views. Headline 1996–now figures below were computed by running the research backtest engine; they were not typed in. The Trigger 5 Monte Carlo (cautious-case 88.7% vs the 95% target) is unchanged. Trigger 6 follows the research's monthly glide fraction, applied at quarter-ends; January 2033 lands at 26/27 of the way to 10/50/5/35 (see §T6). Phase 2 emits trigger states only; Phase 3 owns weights and conflict resolution.
 
 ---
@@ -68,7 +70,7 @@ The growth sleeve is split into two slices:
 
 ### Trigger 5: Section A funding shortfall (internal transfer, 2033 only)
 - **Watch (each January, 2029–2032):** flag if Section A is below **95% of its 7% growth path**, and a 5% forward projection falls short of the **\$458,112** reserve. Make no early earmark.
-- **Action (January 2033 only):** transfer **min(shortfall, Section B value)** from B to A, using B's SGOV first.
+- **Action (January 2033 only):** transfer **min(shortfall, Section B value)** from B to A, raised by selling down every overweight holding in Section B proportionally. **Approved deviation (Nov 29, 2026, signed off by Claire Huang):** the January 2033 transfer is raised by selling down every overweight holding in Section B proportionally (sized to each holding's overweight against target), not from SGOV first. SGOV-first remains an optional setting.
 - The two sections keep separate books. This is a transfer, not a merge.
 
 ### Trigger 6: Glide path to a conservative mix
@@ -188,7 +190,7 @@ flowchart LR
   - **T4 trim:** cut the sleeve from 20% to 10%, pro-rata across both slices, with the proceeds going to QUAL. Restore below z = 0.5.
   - **T6 glide path:** research monthly fraction a = clip((m−33)/27, 0, 1), evaluated at quarter-end; Q4 2030 is the first move (2/27); January 2033 lands at 26/27, with the exact end mix the next quarter.
   - **T1 SGOV levels:** 35% or 50%, funded pro-rata. When the glide path also sets SGOV, take the higher level.
-  - **T5 transfer:** the reserve projection and min(shortfall, B), funded from SGOV first.
+  - **T5 transfer:** the reserve projection and min(shortfall, B), funded by proportional sales of every overweight holding (approved deviation, Claire Huang, Nov 29, 2026; SGOV-first available as a setting).
   - **Weight checks:** weights sum to 100%, nothing negative, sleeve names capped at 3%, no leverage.
 - **Depends on:** Phase 2.
 - **Rough effort:** 3–4 days.

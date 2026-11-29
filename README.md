@@ -20,7 +20,7 @@ This repository holds the plans and code for our team's automated rebalancing ch
 
 ## The six optimized triggers (in priority order)
 
-1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. In January 2033 only, it moves min(shortfall, B) from B to A, taking SGOV first.
+1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. In January 2033 only, it moves min(shortfall, B) from B to A, raised by selling every overweight holding proportionally (approved deviation from the PRD's SGOV-first order, signed off by Claire Huang).
 2. **T6 Glide path:** starting in Q4 2030, the targets move in 10 equal quarterly steps to SPMO 10 / QUAL 50 / growth 5 / SGOV 35. Q4 2030 is the first move, and January 2033 lands exactly on that mix.
 3. **T1 Correction:** when the S&P 500 closes a month 10% or more below its 52-week high, SGOV goes to 35%. At 15% or more below, it goes to 50%. The checker redeploys at the first month-end close above the 10-month moving average.
 4. **T4 Tech valuation:** fires when tech's price-to-book relative to the market has a z-score above 2 and has risen more than 25% in 12 months. The growth sleeve is trimmed from 20% to 10% into QUAL, and it's restored when z falls below 0.5.
@@ -87,7 +87,8 @@ python tools/generate_report.py
 
 - **Nov 29, 2026 — report window:** The Phase 6 report now leads with January 1996–September 2026. Headline figures, computed by running the research engine on that window (not typed in): optimized CAGR 12.4%, Sharpe 0.78, max drawdown −30.7%; baseline 12.4%, 0.69, −46.7%; original 12.0%, 0.67, −46.4%. The 1965–2026 run remains the full-history reference (optimized CAGR 12.5%, Sharpe 0.62, max drawdown −30.7%; baseline 12.4%, 0.55, −46.7%). The 2015+ real-ETF window is an appendix view, not the lead.
 - **Trigger 5 Monte Carlo unchanged:** the cautious-case result stays at 88.7%, short of the 95% target. The simulation was not re-run or edited.
-- **Trigger 6 glide:** 10 equal quarterly steps from Q4 2030 (first move) to January 2033 (lands exactly on 10/50/5/35).
+- **Trigger 6 glide (updated):** follows the research's monthly fraction a = clip((m−33)/27, 0, 1), applied at quarter-ends. Q4 2030 is the first move (2/27); the January 2033 trade lands at 26/27, and the exact 10/50/5/35 mix arrives the next quarter. A 10-equal-steps mode remains as a setting.
+- **Trigger 5 transfer — approved deviation (Nov 29, 2026, signed off by Claire Huang):** the January 2033 transfer is raised by selling down every overweight Section B holding proportionally, instead of SGOV first as the PRD originally specified. SGOV-first remains an optional setting. Code change in Phase 4 (`recommend/`) in progress.
 - **Phase 2 / Phase 3 split:** Phase 2 emits trigger states only (fired or not, with values and state). Phase 3 owns the target weights and conflict resolution.
 
 ---
