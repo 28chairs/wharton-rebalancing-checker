@@ -1,0 +1,148 @@
+# Section B rebalancing checker: every threshold, percentage, window and weight
+# used by the Phase 2 trigger engine lives in this one file.
+#
+# Source of values: /workspace/wharton/rebalancing-checker-prd.md (the PRD),
+# Sections 2, 4 and 5, plus optimized-triggers.md where the PRD points to it.
+# Weights and percentages are fractions (0.35 = 35% of Section B).
+#
+# Lines marked "TODO(open-question)" are places where the PRD is silent or
+# ambiguous. The value chosen there is a placeholder that must be confirmed by
+# the team; see README.md "Open questions". Nothing here was invented to fill a
+# gap in a PRD number.
+
+[portfolio]
+# PRD Section 2. Section B only. Section A is never traded (read only for T5).
+section_b_initial_value = 150000.0
+max_single_sleeve_name = 0.03          # PRD Section 8: no sleeve name above 3%
+
+[portfolio.targets]                     # PRD Section 2 target weights
+SPMO = 0.35
+QUAL = 0.40
+SGOV = 0.05
+# The 20% growth sleeve is listed name by name below.
+
+[portfolio.growth_sleeve]               # PRD Section 2, % of Section B
+MSFT = 0.03
+AVGO = 0.025
+TSM  = 0.025
+ANET = 0.02
+ADBE = 0.025
+NWSA = 0.015
+ADSK = 0.015
+SHOP = 0.015
+FIG  = 0.01
+SCHL = 0.01
+DUOL = 0.01
+
+[portfolio.slices]                      # PRD Section 2 slice membership
+ai_it = ["MSFT", "AVGO", "TSM", "ANET"]
+laura_aligned = ["ADBE", "NWSA", "ADSK", "SHOP", "FIG", "SCHL", "DUOL"]
+
+[calendar]
+# PRD Section 3: T1, T2, T4 use month-end data; T5 every January; T6 quarterly.
+quarter_end_months = [3, 6, 9, 12]
+monthly_triggers_require_month_end = true
+# PRD Section 6: "if any input is missing or stale, the checker skips that
+# trigger". The PRD gives no staleness window in days.
+# TODO(open-question): max_input_age_days is not specified by the PRD. Leave it
+# unset (no age check beyond "data must be for the as-of month") until decided.
+# max_input_age_days = <unset>
+
+[t1]                                    # PRD Section 4, Trigger 1
+drawdown_defensive = 0.10               # "10% or more below its 52-week high"
+sgov_defensive = 0.35                   # raise SGOV to 35%
+drawdown_escalation = 0.15              # "15% or more below the 52-week high"
+sgov_escalation = 0.50                  # raise SGOV to 50%
+drawdown_inclusive = true               # "or more" => >= (inclusive)
+high_window = "52-week"                 # computed upstream (Phase 1); backtest uses 252 trading days
+redeploy_ma_months = 10                 # 10-month moving average (computed upstream, Phase 1)
+redeploy_strictly_above = true          # "close above" the 10-month MA => > (strict)
+# TODO(open-question): may the redeploy fire in the SAME month-end run in which
+# the defensive stage was entered (close >= 10% below high but above the 10-mo
+# MA)? The PRD says "first month-end close above" the MA. The research backtest
+# (backtest/engine.py) allows the same-month exit, so the default is true to stay
+# reproducible against the research numbers (PRD Phase 5).
+allow_same_month_redeploy = true
+# TODO(open-question): once escalated to 50%, does SGOV step back down to 35% if
+# the drawdown recovers to between 10% and 15% before the MA redeploy? The PRD is
+# silent. The backtest ratchets (no step-down), so the default is false.
+allow_deescalation = false
+
+[t2]                                    # PRD Section 4, Trigger 2
+consecutive_months = 3                  # "three consecutive months"
+min_total_shortfall = 0.015             # "total shortfall of at least 1.5%"
+shortfall_inclusive = true              # "at least" => >= (inclusive). NB backtest used strict <.
+# TODO(open-question): "total shortfall" aggregation. "sum" = sum of the three
+# monthly (SPMO - S&P 500) return differences, as in backtest/engine.py.
+# Alternative "compound" = (prod(1+r_spmo) - prod(1+r_spx)). Default: "sum".
+shortfall_aggregation = "sum"
+shift_points = 0.10                     # shift 10 percentage points SPMO -> QUAL
+hold_months = 6                         # hold for 6 months, then return to target
+mv_tilt_cap_points = 0.10               # Phase 3 (Roy): MV tilt is logged, capped at 10 points
+
+[t3]                                    # PRD Section 4, Trigger 3 (growth sleeve, per stock)
+min_failed_tests = 2                    # "at least 2 of 3 tests fail"
+eps_decline = 0.10                      # EPS "falls by more than 10%" => change < -10% (strict)
+roe_decline_points = 0.03               # ROE "falls by more than 3 points" => change < -0.03 (strict)
+debt_ebitda_rise = 0.5                  # Debt/EBITDA "rises by more than 0.5x" => change > 0.5 (strict)
+cut_fraction = 0.5                      # "halve that name's weight"
+destination = "QUAL"                    # proceeds into QUAL
+require_human_confirmation = true       # PRD gate + Section 8: a person confirms no one-time item
+# TODO(open-question): optimized-triggers.md says "If all 3 fail, exit"; the PRD
+# only says halve. The PRD wins, so all-3-fail also halves. Set to 1.0 to exit.
+cut_fraction_all_three_fail = 0.5
+# TODO(open-question): the PRD does not say when a halved name is restored. This
+# engine keeps the cut until the next fundamentals update for that name shows
+# fewer than 2 failed tests.
+
+[t4]                                    # PRD Section 4, Trigger 4
+z_entry = 2.0                           # z-score "above 2" => > (strict)
+rel_multiple_rise_12m = 0.25            # "risen more than 25% in 12 months" => > (strict)
+# TODO(open-question): the PRD says "more than 25%" (simple change). The backtest
+# used a log change > 0.22 (about +24.6%). "simple" follows the PRD; "log"
+# compares ln(now/12m ago) > ln(1.25).
+rise_measure = "simple"
+z_restore = 0.5                         # restore when z "below 0.5" => < (strict)
+trim_fraction = 0.5                     # trim growth sleeve 20% -> 10% (optimized-triggers: "Trim 50% of the growth sleeve")
+destination = "QUAL"
+z_window_years = 10                     # informational: z-score window used upstream (optimized-triggers, Phase 1)
+
+[t5]                                    # PRD Section 4, Trigger 5
+growth_path_base_value = 300000.0       # L_t = 300,000 x 1.07^(t-2027)
+growth_path_base_year = 2027
+growth_path_rate = 0.07                 # "7% growth path"
+watch_funded_ratio = 0.95               # "below 95%" => < (strict)
+projection_rate = 0.05                  # "5% forward projection"
+reserve = 458112.0                      # $458,112 reserve; "falls short of" => < (strict)
+watch_years = [2029, 2030, 2031, 2032]
+action_year = 2033                      # transfer in January 2033 only
+check_month = 1                         # every January
+# Funding order: SGOV first, then the most overweight holding.
+# TODO(open-question): if SGOV plus the single most overweight holding cannot
+# cover the transfer, this engine continues to the next most overweight holding
+# (overweight measured in dollars vs the resolved target weights).
+
+[t6]                                    # PRD Section 4, Trigger 6
+start = "2030-10-01"                    # Q4 2030 (t = 2030.75)
+end = "2033-01-01"                      # reach the end mix by January 2033 (9 quarterly steps)
+[t6.end_weights]
+SPMO = 0.10
+QUAL = 0.50
+GROWTH = 0.05
+SGOV = 0.35
+
+[resolver]
+# PRD Section 5 priority order (first = highest).
+priority = ["T5", "T6", "T1", "T4", "T2", "T3"]
+# TODO(open-question): PRD Section 5 says T4, T2 and T3 "adjust the equity
+# weights that remain after Triggers 6 and 1 are applied". Taken literally
+# ("prd_literal"), T2 shifts 10 absolute points of Section B AFTER T1 has scaled
+# equities down. The research backtest and optimized-triggers.md conflict rule 2
+# ("QUAL can reach 60% before Trigger 1 scales equities down") apply T4/T2 to the
+# base mix FIRST and then let T1 scale ("backtest"). T4 and T3 give the same
+# answer either way; only T2 differs. Default follows the PRD wording.
+equity_adjustment_mode = "prd_literal"
+
+[numerics]
+# Technical tolerance for float comparisons at exact thresholds (not a PRD value).
+float_tolerance = 1e-12

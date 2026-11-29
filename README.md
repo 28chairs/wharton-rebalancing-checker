@@ -1,21 +1,84 @@
 # Wharton Global High School Investment Competition 2026–27: Rebalancing Checker
 
-This repository holds the planning documents for our team's automated rebalancing checker for client Laura Gao's portfolio.
+This repository holds the plans and code for our team's automated rebalancing checker. It covers the Section B portfolio of client Laura Gao.
 
-- **Section A (Yin)** is the \$300,000 portfolio starting in 2027. It is meant to grow to about \$450,000 by 2033, then hold an SGOV reserve for the 2033–2042 commitments.
-- **Section B (Yang)** is the \$150,000 portfolio from the 2028 deposit: SPMO 35%, QUAL 40%, a 20% targeted growth sleeve (10% AI/IT, 10% Laura-aligned), and SGOV 5%.
-- **The checker covers Section B only.** It tests six optimized triggers (market correction, momentum, fundamentals, tech valuation, Section A funding, and the glide path), then recommends trades with reasons and logs them for the report. The two sections stay separate. The only link is a one-time internal transfer in January 2033 if Section A is short.
-- **Backtest, Section B proxy, 1965–2026:** the optimized triggers raised the Sharpe ratio from 0.55 to 0.62 and cut the maximum drawdown from −46.7% to −30.7% compared with quarterly rebalancing alone. CAGR stayed about the same (12.5% vs 12.4%).
+> **Status (Nov 29, 2026):** work in progress. Phases 1–4 are partly built. Phase 5 currently holds the research backtest, and Phase 6 hasn't started. This code is synced from the team's build as each phase moves forward.
 
-## Documents
+## The project
 
-| File | What it is |
-|---|---|
-| [`docs/01-prd-rebalancing-checker.md`](docs/01-prd-rebalancing-checker.md) | Product requirements and the six-phase build plan |
-| [`docs/02-trigger-market-research.md`](docs/02-trigger-market-research.md) | Market episodes studied and the reasoning for each trigger change |
-| [`docs/03-optimized-triggers.md`](docs/03-optimized-triggers.md) | Optimized trigger set, conflict rules, and backtest results |
-| [`docs/04-portfolios-section-a-yin-section-b-yang.md`](docs/04-portfolios-section-a-yin-section-b-yang.md) | Section A and Section B allocations and the growth sleeve |
-| [`docs/05-brainstorm-six-triggers-and-equations.md`](docs/05-brainstorm-six-triggers-and-equations.md) | Original brainstorm: the six triggers with their equations and optimizations |
-| [`docs/assets/trigger-backtest-chart.png`](docs/assets/trigger-backtest-chart.png) | Backtest chart: growth, drawdown, and SGOV weight |
+- **Section A (Yin):** the \$300,000 portfolio starting in 2027. It is meant to grow to about \$450,000 by 2033, then hold an SGOV reserve for the 2033–2042 commitments. The checker doesn't trade it.
+- **Section B (Yang):** the \$150,000 portfolio from the 2028 deposit.
+  - SPMO 35%, QUAL 40%, and SGOV 5%.
+  - A 20% growth sleeve with two halves:
+    - **AI/IT (10%):** MSFT, AVGO, TSM, ANET
+    - **Laura-aligned (10%):** ADBE, NWSA, ADSK, SHOP, FIG, SCHL, DUOL
+- **What the checker does:** it rebalances Section B every quarter and tests six triggers. It recommends trades with reasons and logs each decision. A person approves before anything happens.
+- **Guardrails:**
+  - No withdrawals before 2033.
+  - Sections A and B stay separate.
+  - The only link between them is a one-time transfer in January 2033, made only if Section A falls short.
+
+## The six optimized triggers (in priority order)
+
+1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. In January 2033 only, it moves min(shortfall, B) from B to A, taking SGOV first.
+2. **T6 Glide path:** starting in Q4 2030, the targets move linearly to SPMO 10 / QUAL 50 / growth 5 / SGOV 35 by January 2033.
+3. **T1 Correction:** when the S&P 500 closes a month 10% or more below its 52-week high, SGOV goes to 35%. At 15% or more below, it goes to 50%. The checker redeploys at the first month-end close above the 10-month moving average.
+4. **T4 Tech valuation:** fires when tech's price-to-book relative to the market has a z-score above 2 and has risen more than 25% in 12 months. The growth sleeve is trimmed from 20% to 10% into QUAL, and it's restored when z falls below 0.5.
+5. **T2 Momentum:** fires when SPMO trails the S&P 500 three months in a row by at least 1.5% in total. The checker shifts 10 points from SPMO to QUAL for 6 months. A mean-variance tilt, capped at 10 points, is logged alongside.
+6. **T3 Fundamentals:** fires when a sleeve stock fails 2 of 3 tests: EPS down 10%, ROE down 3 points, or Debt/EBITDA up 0.5×. After a person confirms the cause, the position is halved into QUAL.
+
+In the backtest (Section B proxy, 1965–2026), the triggers raised the Sharpe ratio from 0.55 to 0.62 and cut the maximum drawdown from −46.7% to −30.7%, compared with quarterly rebalancing alone. Full details are in [`docs/`](docs/).
+
+## Layout
+
+| Folder | Phase | Contents |
+|---|---|---|
+| [`phase1-data-pipeline/`](phase1-data-pipeline/) | 1. Data pipeline | `checker` package: price, fundamentals and tech P/B loaders, derived month-end series, data checks. See `DATA_FORMATS.md`. |
+| [`phase2-trigger-engine/`](phase2-trigger-engine/) | 2. Trigger detection | `trigger_engine` package plus `config/thresholds.toml`, where every threshold lives. |
+| [`phase3-optimization/`](phase3-optimization/) | 3. Optimization | `optimize` package: T2 shift and mean-variance tilt, T4 trim, T6 glide, T1 SGOV levels, T5 transfer, weight checks. |
+| [`phase4-recommend-and-log/`](phase4-recommend-and-log/) | 4. Recommendations and log | `recommend` package: trade list, plain-English reasons, append-only decision log, approval step. |
+| [`phase5-backtesting/`](phase5-backtesting/) | 5. Backtesting | `research-backtest/`: the research backtest scripts and result CSVs. Validation of the built checker will go here too. |
+| [`phase6-report-integration/`](phase6-report-integration/) | 6. Report integration | Not started yet. |
+| [`docs/`](docs/) | Specs | PRD, market research, optimized triggers, portfolios, and the original brainstorm. |
+
+## Setup
+
+You need Python 3.11 or newer, because the code uses `tomllib`. Then install the dependencies:
+
+```bash
+pip install numpy pandas requests yfinance matplotlib pytest
+```
+
+## How to run each module
+
+Run each command from inside its phase folder.
+
+```bash
+# Phase 1: data pipeline (library modules)
+cd phase1-data-pipeline
+python -c "import checker.prices, checker.fundamentals, checker.techpb, checker.derived"
+
+# Phase 2: trigger engine (loads and validates config/thresholds.toml)
+cd phase2-trigger-engine
+python -c "from trigger_engine import config; print(config.DEFAULT_CONFIG_PATH)"
+
+# Phase 3: optimization module tests (56 passing as of this sync)
+cd phase3-optimization
+python -m pytest -q
+
+# Phase 4: recommendation and logging CLI
+cd phase4-recommend-and-log
+python -m recommend --help
+
+# Phase 5: research backtest
+# Data comes from the Ken French Data Library and Yahoo Finance.
+# First edit the data path D in load.py.
+cd phase5-backtesting/research-backtest
+python results1.py
+```
+
+**Note:** some modules still point to the team's shared working folder, `/workspace/wharton/...`, for cached data. Running them elsewhere means changing those paths. Raw downloaded data isn't committed.
+
+---
 
 Past performance does not guarantee future results. This is a student competition project, not investment advice.
