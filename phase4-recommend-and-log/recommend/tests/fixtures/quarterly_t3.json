@@ -1,0 +1,198 @@
+{
+  "run_date": "2029-06-29",
+  "data_timestamp": "2029-06-29T16:00:00-04:00",
+  "run_type": "quarterly",
+  "holdings": {
+    "cash": 520.0,
+    "positions": {
+      "SPMO": {
+        "shares": 479,
+        "price": 124.0
+      },
+      "QUAL": {
+        "shares": 1209,
+        "price": 54.67
+      },
+      "SGOV": {
+        "shares": 83,
+        "price": 100.71
+      },
+      "MSFT": {
+        "shares": 11,
+        "price": 492.85
+      },
+      "AVGO": {
+        "shares": 12,
+        "price": 312.34
+      },
+      "TSM": {
+        "shares": 11,
+        "price": 353.34
+      },
+      "ANET": {
+        "shares": 22,
+        "price": 174.73
+      },
+      "ADBE": {
+        "shares": 16,
+        "price": 234.79
+      },
+      "NWSA": {
+        "shares": 95,
+        "price": 26.3
+      },
+      "ADSK": {
+        "shares": 11,
+        "price": 251.88
+      },
+      "SHOP": {
+        "shares": 16,
+        "price": 141.78
+      },
+      "FIG": {
+        "shares": 94,
+        "price": 17.73
+      },
+      "SCHL": {
+        "shares": 49,
+        "price": 38.63
+      },
+      "DUOL": {
+        "shares": 9,
+        "price": 155.34
+      }
+    }
+  },
+  "triggers": [
+    {
+      "id": "T1",
+      "status": "not_fired",
+      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
+      "observed": {
+        "sp500_drawdown_pct": -3.3,
+        "above_10m_ma": true
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T2",
+      "status": "not_fired",
+      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
+      "observed": {
+        "months_trailing": 2,
+        "cum_shortfall_pct": -1.1
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T3",
+      "status": "fired",
+      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
+      "observed": {
+        "names": {
+          "NWSA": {
+            "fails": 2,
+            "eps_chg_pct": -50.2,
+            "roe_chg_pts": -6.7,
+            "debt_ebitda_chg": -0.29
+          },
+          "SHOP": {
+            "fails": 2,
+            "eps_chg_pct": -39.5,
+            "roe_chg_pts": -8.3,
+            "debt_ebitda_chg": -0.74
+          }
+        }
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T4",
+      "status": "skipped",
+      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
+      "observed": {},
+      "summary": "",
+      "skip_reason": "tech P/B series stale (last point 2029-03)",
+      "state": {}
+    },
+    {
+      "id": "T5",
+      "status": "not_fired",
+      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
+      "observed": {},
+      "summary": "January-only check",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T6",
+      "status": "not_fired",
+      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
+      "observed": {},
+      "summary": "starts Q4 2030",
+      "skip_reason": "",
+      "state": {}
+    }
+  ],
+  "targets": {
+    "weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.415,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.0075,
+      "ADSK": 0.015,
+      "SHOP": 0.0075,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "base": "ips",
+    "base_weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "adjustments": [
+      {
+        "trigger": "T3",
+        "ticker": "NWSA",
+        "delta": -0.0075,
+        "note": "halve name"
+      },
+      {
+        "trigger": "T3",
+        "ticker": "SHOP",
+        "delta": -0.0075,
+        "note": "halve name"
+      },
+      {
+        "trigger": "T3",
+        "ticker": "QUAL",
+        "delta": 0.015,
+        "note": "proceeds from NWSA, SHOP"
+      }
+    ]
+  }
+}

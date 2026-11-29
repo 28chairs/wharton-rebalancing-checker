@@ -1,0 +1,256 @@
+{
+  "run_date": "2029-10-31",
+  "data_timestamp": "2029-10-31T16:00:00-04:00",
+  "run_type": "event",
+  "holdings": {
+    "cash": 260.0,
+    "positions": {
+      "SPMO": {
+        "shares": 412,
+        "price": 124.0
+      },
+      "QUAL": {
+        "shares": 1127,
+        "price": 54.67
+      },
+      "SGOV": {
+        "shares": 82,
+        "price": 100.71
+      },
+      "MSFT": {
+        "shares": 10,
+        "price": 492.85
+      },
+      "AVGO": {
+        "shares": 10,
+        "price": 312.34
+      },
+      "TSM": {
+        "shares": 10,
+        "price": 353.34
+      },
+      "ANET": {
+        "shares": 19,
+        "price": 174.73
+      },
+      "ADBE": {
+        "shares": 14,
+        "price": 234.79
+      },
+      "NWSA": {
+        "shares": 83,
+        "price": 26.3
+      },
+      "ADSK": {
+        "shares": 10,
+        "price": 251.88
+      },
+      "SHOP": {
+        "shares": 14,
+        "price": 141.78
+      },
+      "FIG": {
+        "shares": 82,
+        "price": 17.73
+      },
+      "SCHL": {
+        "shares": 43,
+        "price": 38.63
+      },
+      "DUOL": {
+        "shares": 8,
+        "price": 155.34
+      }
+    }
+  },
+  "triggers": [
+    {
+      "id": "T1",
+      "status": "fired",
+      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
+      "observed": {
+        "sp500_drawdown_pct": -11.4,
+        "tier": 1,
+        "sgov_level_pct": 35,
+        "above_10m_ma": false
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {
+        "mode": "defend"
+      }
+    },
+    {
+      "id": "T2",
+      "status": "not_fired",
+      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
+      "observed": {
+        "months_trailing": 1,
+        "cum_shortfall_pct": -0.6
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T3",
+      "status": "not_fired",
+      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
+      "observed": {},
+      "summary": "no new fundamentals",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T4",
+      "status": "not_fired",
+      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
+      "observed": {
+        "z": 0.9,
+        "rel_pb_12m_change_pct": -9.0
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T5",
+      "status": "not_fired",
+      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
+      "observed": {},
+      "summary": "January-only check",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T6",
+      "status": "not_fired",
+      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
+      "observed": {},
+      "summary": "starts Q4 2030",
+      "skip_reason": "",
+      "state": {}
+    }
+  ],
+  "targets": {
+    "weights": {
+      "SPMO": 0.23947368,
+      "QUAL": 0.2736842,
+      "SGOV": 0.35,
+      "MSFT": 0.02052632,
+      "AVGO": 0.01710526,
+      "TSM": 0.01710526,
+      "ANET": 0.01368421,
+      "ADBE": 0.01710526,
+      "NWSA": 0.01026316,
+      "ADSK": 0.01026316,
+      "SHOP": 0.01026316,
+      "FIG": 0.00684211,
+      "SCHL": 0.00684211,
+      "DUOL": 0.00684211
+    },
+    "base": "ips",
+    "base_weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "adjustments": [
+      {
+        "trigger": "T1",
+        "ticker": "SPMO",
+        "delta": -0.11052632,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "QUAL",
+        "delta": -0.12631579,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "SGOV",
+        "delta": 0.3,
+        "note": "raise SGOV to 35%"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "MSFT",
+        "delta": -0.00947368,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "AVGO",
+        "delta": -0.00789474,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "TSM",
+        "delta": -0.00789474,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "ANET",
+        "delta": -0.00631579,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "ADBE",
+        "delta": -0.00789474,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "NWSA",
+        "delta": -0.00473684,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "ADSK",
+        "delta": -0.00473684,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "SHOP",
+        "delta": -0.00473684,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "FIG",
+        "delta": -0.00315789,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "SCHL",
+        "delta": -0.00315789,
+        "note": "fund SGOV pro rata"
+      },
+      {
+        "trigger": "T1",
+        "ticker": "DUOL",
+        "delta": -0.00315789,
+        "note": "fund SGOV pro rata"
+      }
+    ]
+  }
+}

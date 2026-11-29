@@ -1,0 +1,345 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Backtest metrics, raw (source: research-fallback)</title><style>body{font-family:Helvetica,Arial,sans-serif;max-width:1100px;margin:24px auto;color:#222;font-size:14px}
+table{border-collapse:collapse;margin:10px 0 22px;font-size:12.5px}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}
+th{background:#f1f3f6}tr:nth-child(even) td{background:#fafafa}code{background:#f4f4f4;padding:1px 4px}
+.pending{background:#fff3cd;padding:0 3px;font-weight:bold}h1{font-size:22px}h2{font-size:17px;margin-top:22px}h3{font-size:15px}</style></head><body><h1>Backtest metrics, raw (source: research-fallback)</h1><table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>config</th>
+      <th>period</th>
+      <th>CAGR</th>
+      <th>Vol</th>
+      <th>Sharpe</th>
+      <th>Sortino</th>
+      <th>MaxDD</th>
+      <th>Calmar</th>
+      <th>turnover</th>
+      <th>trig_events</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>Baseline (quarterly rebalance only)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.124099</td>
+      <td>0.156275</td>
+      <td>0.550293</td>
+      <td>0.830099</td>
+      <td>-0.466881</td>
+      <td>0.265805</td>
+      <td>0.093197</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>Baseline (quarterly rebalance only)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.146086</td>
+      <td>0.160627</td>
+      <td>0.542023</td>
+      <td>0.822777</td>
+      <td>-0.432960</td>
+      <td>0.337411</td>
+      <td>0.089123</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>Baseline (quarterly rebalance only)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.096367</td>
+      <td>0.150390</td>
+      <td>0.562695</td>
+      <td>0.840642</td>
+      <td>-0.466881</td>
+      <td>0.206405</td>
+      <td>0.098450</td>
+      <td>0</td>
+    </tr>
+    <tr>
+      <td>T1 original (deploy SGOV, scaled 10-15%)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.124381</td>
+      <td>0.159196</td>
+      <td>0.544698</td>
+      <td>0.820913</td>
+      <td>-0.483300</td>
+      <td>0.257358</td>
+      <td>0.142643</td>
+      <td>57</td>
+    </tr>
+    <tr>
+      <td>T1 original (deploy SGOV, scaled 10-15%)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.146760</td>
+      <td>0.163174</td>
+      <td>0.539714</td>
+      <td>0.819661</td>
+      <td>-0.450700</td>
+      <td>0.325626</td>
+      <td>0.142503</td>
+      <td>36</td>
+    </tr>
+    <tr>
+      <td>T1 original (deploy SGOV, scaled 10-15%)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.096165</td>
+      <td>0.153828</td>
+      <td>0.552366</td>
+      <td>0.822988</td>
+      <td>-0.483300</td>
+      <td>0.198976</td>
+      <td>0.142824</td>
+      <td>21</td>
+    </tr>
+    <tr>
+      <td>T1 optimized (defensive tiers + SMA re-entry)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.124881</td>
+      <td>0.137481</td>
+      <td>0.610460</td>
+      <td>0.934164</td>
+      <td>-0.359737</td>
+      <td>0.347146</td>
+      <td>0.678650</td>
+      <td>58</td>
+    </tr>
+    <tr>
+      <td>T1 optimized (defensive tiers + SMA re-entry)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.145290</td>
+      <td>0.144089</td>
+      <td>0.582009</td>
+      <td>0.886253</td>
+      <td>-0.268356</td>
+      <td>0.541408</td>
+      <td>0.674367</td>
+      <td>32</td>
+    </tr>
+    <tr>
+      <td>T1 optimized (defensive tiers + SMA re-entry)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.099098</td>
+      <td>0.128329</td>
+      <td>0.654667</td>
+      <td>1.008954</td>
+      <td>-0.359737</td>
+      <td>0.275473</td>
+      <td>0.684172</td>
+      <td>26</td>
+    </tr>
+    <tr>
+      <td>T2 original (3 mo, shift 17.5 pts, exit on reversal)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.122306</td>
+      <td>0.155756</td>
+      <td>0.541310</td>
+      <td>0.812809</td>
+      <td>-0.475853</td>
+      <td>0.257025</td>
+      <td>0.340032</td>
+      <td>46</td>
+    </tr>
+    <tr>
+      <td>T2 original (3 mo, shift 17.5 pts, exit on reversal)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.145095</td>
+      <td>0.160274</td>
+      <td>0.537429</td>
+      <td>0.814667</td>
+      <td>-0.432960</td>
+      <td>0.335124</td>
+      <td>0.343810</td>
+      <td>26</td>
+    </tr>
+    <tr>
+      <td>T2 original (3 mo, shift 17.5 pts, exit on reversal)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.093585</td>
+      <td>0.149614</td>
+      <td>0.547829</td>
+      <td>0.810795</td>
+      <td>-0.475853</td>
+      <td>0.196667</td>
+      <td>0.335159</td>
+      <td>20</td>
+    </tr>
+    <tr>
+      <td>T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.123923</td>
+      <td>0.155714</td>
+      <td>0.550715</td>
+      <td>0.830112</td>
+      <td>-0.461114</td>
+      <td>0.268748</td>
+      <td>0.244185</td>
+      <td>50</td>
+    </tr>
+    <tr>
+      <td>T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.146051</td>
+      <td>0.160253</td>
+      <td>0.542743</td>
+      <td>0.823638</td>
+      <td>-0.432960</td>
+      <td>0.337332</td>
+      <td>0.233352</td>
+      <td>26</td>
+    </tr>
+    <tr>
+      <td>T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.096016</td>
+      <td>0.149563</td>
+      <td>0.562841</td>
+      <td>0.839570</td>
+      <td>-0.461114</td>
+      <td>0.208226</td>
+      <td>0.258157</td>
+      <td>24</td>
+    </tr>
+    <tr>
+      <td>T4 original (z&gt;2, trim 50%, exit z&lt;1)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.123669</td>
+      <td>0.155043</td>
+      <td>0.550936</td>
+      <td>0.831201</td>
+      <td>-0.442271</td>
+      <td>0.279623</td>
+      <td>0.118369</td>
+      <td>8</td>
+    </tr>
+    <tr>
+      <td>T4 original (z&gt;2, trim 50%, exit z&lt;1)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.144957</td>
+      <td>0.159746</td>
+      <td>0.537925</td>
+      <td>0.814897</td>
+      <td>-0.432960</td>
+      <td>0.334805</td>
+      <td>0.118107</td>
+      <td>5</td>
+    </tr>
+    <tr>
+      <td>T4 original (z&gt;2, trim 50%, exit z&lt;1)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.097452</td>
+      <td>0.148698</td>
+      <td>0.574060</td>
+      <td>0.861048</td>
+      <td>-0.442271</td>
+      <td>0.220345</td>
+      <td>0.126729</td>
+      <td>3</td>
+    </tr>
+    <tr>
+      <td>T4 optimized (z&gt;2 &amp; +25% rel. multiple, trim 50%, exit z&lt;0.5)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.124979</td>
+      <td>0.154932</td>
+      <td>0.558785</td>
+      <td>0.845514</td>
+      <td>-0.432960</td>
+      <td>0.288661</td>
+      <td>0.111216</td>
+      <td>6</td>
+    </tr>
+    <tr>
+      <td>T4 optimized (z&gt;2 &amp; +25% rel. multiple, trim 50%, exit z&lt;0.5)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.145630</td>
+      <td>0.159737</td>
+      <td>0.541670</td>
+      <td>0.820694</td>
+      <td>-0.432960</td>
+      <td>0.336359</td>
+      <td>0.117769</td>
+      <td>5</td>
+    </tr>
+    <tr>
+      <td>T4 optimized (z&gt;2 &amp; +25% rel. multiple, trim 50%, exit z&lt;0.5)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.099549</td>
+      <td>0.148464</td>
+      <td>0.587629</td>
+      <td>0.887695</td>
+      <td>-0.432738</td>
+      <td>0.230045</td>
+      <td>0.110786</td>
+      <td>1</td>
+    </tr>
+    <tr>
+      <td>Combined original (T1+T2+T4)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.122214</td>
+      <td>0.157531</td>
+      <td>0.536463</td>
+      <td>0.805060</td>
+      <td>-0.464125</td>
+      <td>0.263321</td>
+      <td>0.417223</td>
+      <td>107</td>
+    </tr>
+    <tr>
+      <td>Combined original (T1+T2+T4)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.144623</td>
+      <td>0.161986</td>
+      <td>0.530887</td>
+      <td>0.803538</td>
+      <td>-0.450700</td>
+      <td>0.320886</td>
+      <td>0.430212</td>
+      <td>66</td>
+    </tr>
+    <tr>
+      <td>Combined original (T1+T2+T4)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.094611</td>
+      <td>0.151509</td>
+      <td>0.549113</td>
+      <td>0.813946</td>
+      <td>-0.464182</td>
+      <td>0.203823</td>
+      <td>0.408494</td>
+      <td>41</td>
+    </tr>
+    <tr>
+      <td>Combined optimized (T1+T2+T4)</td>
+      <td>FULL 1965-07..2026-09</td>
+      <td>0.125401</td>
+      <td>0.135480</td>
+      <td>0.620914</td>
+      <td>0.951800</td>
+      <td>-0.307417</td>
+      <td>0.407917</td>
+      <td>0.809565</td>
+      <td>104</td>
+    </tr>
+    <tr>
+      <td>Combined optimized (T1+T2+T4)</td>
+      <td>IS 1965-07..1999-12</td>
+      <td>0.144779</td>
+      <td>0.142713</td>
+      <td>0.583130</td>
+      <td>0.885760</td>
+      <td>-0.268356</td>
+      <td>0.539501</td>
+      <td>0.808388</td>
+      <td>57</td>
+    </tr>
+    <tr>
+      <td>Combined optimized (T1+T2+T4)</td>
+      <td>OOS 2000-01..2026-09</td>
+      <td>0.101550</td>
+      <td>0.125446</td>
+      <td>0.684656</td>
+      <td>1.066174</td>
+      <td>-0.307492</td>
+      <td>0.330253</td>
+      <td>0.819105</td>
+      <td>47</td>
+    </tr>
+  </tbody>
+</table></body></html>

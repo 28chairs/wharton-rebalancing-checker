@@ -1,0 +1,38 @@
+# Limits of the rebalancing checker evidence
+
+Generated 2026-11-29 11:58 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
+
+## Data
+- **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
+- **The real 11-name basket was picked with hindsight**, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).
+- **Trigger 3 is untested:** only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags (NWSA, SHOP) have **not** had their causes reviewed.
+- **Trigger 4 uses price-to-book, not P/E** (no free P/E history). The stock-level P/E rule is a watch list only.
+- **Month-end blind spot:** signals use month-end closes. Per `trigger-market-research.md`, the 2025 tariff selloff (S&P −18.9% peak to trough, Feb 19–Apr 8, 2025) never closed a month 10% below its high, so T1 did not fire; fast crashes such as 1987 can be caught late or missed.
+
+## Look-ahead and overfitting
+- Parameters were swept in-sample (1965-07..1999-12) and checked out-of-sample (2000-01..2026-09), choosing stable ranges rather than single best points. That reduces overfitting but cannot remove it: 61 years contain only about 8 major bear markets.
+- Swept configurations: 133 (plus the baseline) in the main sweep + 40 T1-defend settings. Every extra configuration tried raises the chance that the best one looks good by luck.
+- T4 fired in only 6 state changes over the full period, so its evidence rests on a handful of episodes (mainly 1999–2000).
+- Checker reproduction of these research numbers: [PENDING PHASE 5].
+
+## Bull-market lag (the cost of defending)
+- In the real-ETF window (2015-11..2026-09) the optimized set trailed the baseline by 1.5% CAGR a year with the QQQ proxy sleeve and 1.6% with the actual basket, for a smaller drawdown.
+- V-shaped rebounds: 2009 momentum crash period return 33.8% optimized vs 46.1% baseline; COVID 2020 18.4% vs 24.4%.
+- Turnover rises from 0.09 to 0.81 per year.
+
+## Costs and taxes
+- Trading cost is a flat 5 bps of dollars traded. Bid-ask spreads on the smaller sleeve names, and market impact in stressed months, could be higher.
+- Taxes are ignored, as the case allows ("teams do not need to account for personal income taxes, capital gains taxes"). In a real taxable account the extra T1 turnover would realize gains.
+
+## Regime risk
+- The evidence is mostly from US large caps in 1965–2026. A long, slow bear market with no clean recovery above the 10-month MA could keep SGOV at 35–50% while equities chop, or whipsaw it in and out.
+- Momentum's behavior in sharp reversals (2009) is the main T2 risk; T2 is deliberately small.
+- Trigger 5 coverage: with Section B's support the reserve was funded in 94.2% of resampled paths at a 2% reserve yield, but only 88.7% if equity returns are 3 pts/yr lower. A "≥95% certainty" target is **not** fully met under conservative assumptions; that is a Section A design question. The Monte Carlo resamples 2007–2026 blocks only and excludes Triggers 1–4.
+
+## Competition constraints (case.txt, ips.txt)
+- Contributions: $300,000 at the start of 2027 (Section A) and $150,000 at the start of 2028 (Section B); no other additions or withdrawals before 2033.
+- Ten fixed $50,000 payments 2033–2042 must be funded **by the portfolio** with a high degree of certainty; no reliance on co-sponsors or grants. The team must define and justify that certainty level.
+- Laura begins approaching co-sponsors in 2031 and needs a credible **range** for her 2033 facility contribution, which must not endanger the operating commitment (the reason for T6).
+- WInS trading-period gains/losses must not be added to Laura's projections; these backtests are a policy test, not a projection of her actual balance.
+- IPS: quarterly rebalancing for both sections; Section B additionally uses event-triggered rebalancing, and Section B covers Section A shortfalls. PRD guardrail: the checker never trades Section A; T5 (one transfer in January 2033) is the only link.
+- Past results do not guarantee future results. These figures are competition research, not personal investment advice.

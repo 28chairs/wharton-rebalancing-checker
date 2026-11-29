@@ -1,0 +1,184 @@
+{
+  "run_date": "2033-01-03",
+  "data_timestamp": "2032-12-31T16:00:00-05:00",
+  "run_type": "quarterly",
+  "section_a_value": 416862.0,
+  "holdings": {
+    "cash": 300.0,
+    "positions": {
+      "SPMO": {
+        "shares": 199,
+        "price": 124.0
+      },
+      "QUAL": {
+        "shares": 2259,
+        "price": 54.67
+      },
+      "SGOV": {
+        "shares": 858,
+        "price": 100.71
+      },
+      "MSFT": {
+        "shares": 3,
+        "price": 492.85
+      },
+      "AVGO": {
+        "shares": 4,
+        "price": 312.34
+      },
+      "TSM": {
+        "shares": 4,
+        "price": 353.34
+      },
+      "ANET": {
+        "shares": 7,
+        "price": 174.73
+      },
+      "ADBE": {
+        "shares": 6,
+        "price": 234.79
+      },
+      "NWSA": {
+        "shares": 35,
+        "price": 26.3
+      },
+      "ADSK": {
+        "shares": 3,
+        "price": 251.88
+      },
+      "SHOP": {
+        "shares": 6,
+        "price": 141.78
+      },
+      "FIG": {
+        "shares": 34,
+        "price": 17.73
+      },
+      "SCHL": {
+        "shares": 15,
+        "price": 38.63
+      },
+      "DUOL": {
+        "shares": 3,
+        "price": 155.34
+      }
+    }
+  },
+  "triggers": [
+    {
+      "id": "T1",
+      "status": "not_fired",
+      "condition": "S&P 500 month-end close >= 10% below 52-week high (>= 15% escalates); redeploy above 10-month MA",
+      "observed": {
+        "sp500_drawdown_pct": -5.0,
+        "above_10m_ma": true
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T2",
+      "status": "not_fired",
+      "condition": "SPMO trails S&P 500 3 consecutive months with total shortfall >= 1.5%",
+      "observed": {
+        "months_trailing": 0,
+        "cum_shortfall_pct": 0.0
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T3",
+      "status": "not_fired",
+      "condition": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
+      "observed": {},
+      "summary": "no 2-of-3 fails",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T4",
+      "status": "not_fired",
+      "condition": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
+      "observed": {
+        "z": 0.7,
+        "rel_pb_12m_change_pct": 2.0
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T5",
+      "status": "fired",
+      "condition": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
+      "observed": {
+        "a_pct_of_path": 88.5,
+        "projected_gap": 41250.0,
+        "reserve": 458112,
+        "section_a": 416862
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    },
+    {
+      "id": "T6",
+      "status": "fired",
+      "condition": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
+      "observed": {
+        "quarter": 9,
+        "of": 9
+      },
+      "summary": "",
+      "skip_reason": "",
+      "state": {}
+    }
+  ],
+  "targets": {
+    "weights": {
+      "SPMO": 0.12016297,
+      "QUAL": 0.60081487,
+      "SGOV": 0.21894068,
+      "MSFT": 0.00901222,
+      "AVGO": 0.00751019,
+      "TSM": 0.00751019,
+      "ANET": 0.00600815,
+      "ADBE": 0.00751019,
+      "NWSA": 0.00450611,
+      "ADSK": 0.00450611,
+      "SHOP": 0.00450611,
+      "FIG": 0.00300407,
+      "SCHL": 0.00300407,
+      "DUOL": 0.00300407
+    },
+    "base": "glide",
+    "base_weights": {
+      "SPMO": 0.1,
+      "QUAL": 0.5,
+      "SGOV": 0.35,
+      "MSFT": 0.0075,
+      "AVGO": 0.00625,
+      "TSM": 0.00625,
+      "ANET": 0.005,
+      "ADBE": 0.00625,
+      "NWSA": 0.00375,
+      "ADSK": 0.00375,
+      "SHOP": 0.00375,
+      "FIG": 0.0025,
+      "SCHL": 0.0025,
+      "DUOL": 0.0025
+    },
+    "glide_step": {
+      "quarter": 9,
+      "of": 9
+    },
+    "transfer_to_section_a": 41250.0,
+    "adjustments": [],
+    "notes": {
+      "t5_transfer": "min(shortfall $41,250, B) from SGOV first"
+    }
+  }
+}

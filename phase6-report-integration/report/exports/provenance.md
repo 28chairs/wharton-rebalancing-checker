@@ -1,0 +1,15 @@
+# Input provenance
+
+| input | source | path | rows | modified |
+|---|---|---|---|---|
+| metrics | research-fallback | /workspace/wharton/backtest/results_main.csv | 27 | 2026-11-29 11:39 |
+| episodes | research-fallback | /workspace/wharton/backtest/results_episodes.csv | 10 | 2026-11-29 11:39 |
+| etf_era | research-fallback | /workspace/wharton/backtest/results_etf_era.csv | 6 | 2026-11-29 11:40 |
+| glide | research-fallback | /workspace/wharton/backtest/results_glide.csv | 20 | 2026-11-29 11:40 |
+| t5_mc | research-fallback | /workspace/wharton/backtest/results_t5_mc.csv | 12 | 2026-11-29 11:41 |
+| t3_snapshot | research-fallback | /workspace/wharton/backtest/t3_snapshot.csv | 11 | 2026-11-29 11:43 |
+| sweep | research-fallback | /workspace/wharton/backtest/sweep_results.csv | 134 | 2026-11-29 11:38 |
+| sweep_t1def | research-fallback | /workspace/wharton/backtest/sweep_t1def.csv | 40 | 2026-11-29 11:38 |
+| validation | missing |  | 0 |  |
+| timeseries | research-engine | /workspace/wharton/backtest/engine.py run() via configs.py | 2205 |  |
+| decision_log | research-engine-derived | /workspace/wharton/backtest/engine.py (optimized path, state changes only) | 104 |  |

@@ -2,7 +2,7 @@
 
 This repository holds the plans and code for our team's automated rebalancing checker. It covers the Section B portfolio of client Laura Gao.
 
-> **Status (Nov 29, 2026):** work in progress. Phases 1–4 are partly built. Phase 5 currently holds the research backtest, and Phase 6 hasn't started. This code is synced from the team's build as each phase moves forward.
+> **Status (Nov 29, 2026):** work in progress. Phases 1–4 are partly built. Phase 5 currently holds the research backtest. Phase 6 report templates are running on the research results. This code is synced from the team's build as each phase moves forward.
 
 ## The project
 
@@ -38,7 +38,7 @@ In the backtest (Section B proxy, 1965–2026), the triggers raised the Sharpe r
 | [`phase3-optimization/`](phase3-optimization/) | 3. Optimization | `optimize` package: T2 shift and mean-variance tilt, T4 trim, T6 glide, T1 SGOV levels, T5 transfer, weight checks. |
 | [`phase4-recommend-and-log/`](phase4-recommend-and-log/) | 4. Recommendations and log | `recommend` package: trade list, plain-English reasons, append-only decision log, approval step. |
 | [`phase5-backtesting/`](phase5-backtesting/) | 5. Backtesting | `research-backtest/`: the research backtest scripts and result CSVs. Validation of the built checker will go here too. |
-| [`phase6-report-integration/`](phase6-report-integration/) | 6. Report integration | Not started yet. |
+| [`phase6-report-integration/`](phase6-report-integration/) | 6. Report integration | `report/`: `tools/generate_report.py` builds CSV, Markdown, HTML and XLSX exports, the charts, a one-page trigger summary, the limits section, and `RUNBOOK.md`. It runs on the research backtest until Phases 4 and 5 land. |
 | [`docs/`](docs/) | Specs | PRD, market research, optimized triggers, portfolios, and the original brainstorm. |
 
 ## Setup
@@ -75,6 +75,10 @@ python -m recommend --help
 # First edit the data path D in load.py.
 cd phase5-backtesting/research-backtest
 python results1.py
+
+# Phase 6: report integration (add --phase4 DIR --phase5 DIR --strict once those land)
+cd phase6-report-integration/report
+python tools/generate_report.py
 ```
 
 **Note:** some modules still point to the team's shared working folder, `/workspace/wharton/...`, for cached data. Running them elsewhere means changing those paths. Raw downloaded data isn't committed.
