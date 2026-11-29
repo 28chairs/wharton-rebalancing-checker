@@ -1,5 +1,6 @@
 {
-  "run_date": "2029-10-31",
+  "asof_date": "2029-10-31",
+  "run_date": "2029-11-01",
   "data_timestamp": "2029-10-31T16:00:00-04:00",
   "run_type": "event",
   "rebalance_due": true,
@@ -75,8 +76,8 @@
       "state_changed": true,
       "reason": "T1 fired",
       "values": {
-        "drawdown": 0.114,
-        "above_ma10": false,
+        "t1_sp500_dd": 0.114,
+        "above_sma10": false,
         "stage_before": "normal",
         "stage_after": "defensive",
         "sgov_level": 0.35
@@ -119,8 +120,9 @@
       "state_changed": false,
       "reason": "T4 not fired",
       "values": {
-        "zscore": 0.9,
-        "rise_12m": -0.09
+        "t4_relpb_z": 0.9,
+        "t4_relpb_d12": -0.094311,
+        "rise_12m_pct": -0.09
       }
     },
     {

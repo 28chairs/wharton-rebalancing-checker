@@ -21,7 +21,8 @@ class T3Name:
     """One growth-sleeve name's Trigger 3 result (PRD §4 T3)."""
     fails: int                 # number of the 3 tests failed (0..3)
     confirmed: bool = False    # PRD §4 T3 gate / §8: a person confirmed it is not a one-time item
-    cut_fraction: Optional[float] = None  # optional per-name override (Phase 2 T3Cut.cut_fraction)
+    cut_fraction: Optional[float] = None  # optional per-name override (Phase 2 T3Cut action "exit" -> 1.0)
+    rereview: bool = False     # Phase 2: failed tests changed after review; a person should look again
 
 
 @dataclass

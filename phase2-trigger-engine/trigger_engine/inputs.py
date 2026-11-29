@@ -60,6 +60,7 @@ class FundamentalsInput:
     debt_ebitda_year_ago: Optional[float]
     period_end: Optional[dt.date] = None
     basis: str = "annual"                    # "annual" (fires T3) or "quarterly_yoy" (early warning only)
+    filing_date: Optional[dt.date] = None    # date the period was filed (staleness); None => see config
 
 
 @dataclass(frozen=True)
@@ -93,7 +94,11 @@ class CheckerInputs:
     momentum: Optional[MomentumInputs] = None               # T2
     fundamentals: Optional[Mapping[str, FundamentalsInput]] = None  # T3: annual fiscal-year figures (fire)
     fundamentals_quarterly: Optional[Mapping[str, FundamentalsInput]] = None  # T3 early warning only (logged)
-    t3_reviews: Mapping[str, bool] = field(default_factory=dict)    # T3 gate: True = person confirmed no one-time item; False = one-time item, do not act
+    # T3 human gate, per name. True = confirm (halve); False = reject (one-time item).
+    # Or a dict: {"decision": "confirm"|"reject"|"clear", "action": "halve"|"exit",
+    #             "reviewer": str, "note": str}. "exit" only when all 3 tests failed;
+    # "clear" removes a cut and is honoured only on a quarter-end run.
+    t3_reviews: Mapping[str, object] = field(default_factory=dict)
     tech: Optional[TechValuationInputs] = None              # T4
     holdings: Optional[HoldingsInputs] = None               # T5 (and Phase 4 trade sizing)
 
@@ -124,7 +129,8 @@ class CheckerInputs:
                                          v.get("roe_latest", v.get("roe")), v.get("roe_year_ago", v.get("roe_prior")),
                                          v.get("debt_ebitda_latest", v.get("debt_ebitda")),
                                          v.get("debt_ebitda_year_ago", v.get("debt_ebitda_prior")),
-                                         _date(v.get("period_end")), v.get("basis", "annual"))
+                                         _date(v.get("period_end")), v.get("basis", "annual"),
+                                         _date(v.get("filing_date")))
                     for k, v in m.items()} if m else None
         m, mo, t, h = d.get("market"), d.get("momentum"), d.get("tech"), d.get("holdings")
         return cls(

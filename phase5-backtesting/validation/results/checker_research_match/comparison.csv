@@ -215,12 +215,21 @@ oos_2000_2026.optimized.MaxDD,oos_2000_2026,primary,-0.307,0.0005,-0.30741719467
 oos_2000_2026.optimized.Calmar,oos_2000_2026,secondary,0.33,0.005,0.3286309400871644,-0.0013690599128355907,PASS,0.3302534199120957,0.0016224798249313,optimized-triggers.md:84,0.33
 oos_2000_2026.optimized.turnover,oos_2000_2026,secondary,0.82,0.005,0.8190969429689356,-0.0009030570310643027,PASS,0.8191049634270606,8.020458124979868e-06,optimized-triggers.md:84,0.82
 oos_2000_2026.optimized.trig_events,oos_2000_2026,secondary,47.0,0.5,47,0.0,PASS,47.0,0.0,optimized-triggers.md:84,47
-prd.optimized.CAGR,prd_acceptance,primary,0.125,0.0005,0.12540087019484325,0.00040087019484325026,PASS,,,rebalancing-checker-prd.md:209,optimized CAGR 12.5%
-prd.optimized.Sharpe,prd_acceptance,primary,0.62,0.005,0.6209141739769141,0.0009141739769140678,PASS,,,rebalancing-checker-prd.md:209,Sharpe 0.62
-prd.optimized.MaxDD,prd_acceptance,primary,-0.307,0.0005,-0.30741739721678085,-0.00041739721678085706,PASS,,,rebalancing-checker-prd.md:209,max drawdown −30.7%
-prd.baseline.CAGR,prd_acceptance,primary,0.124,0.0005,0.12409927571179247,9.927571179246808e-05,PASS,,,rebalancing-checker-prd.md:209,baseline 12.4%
-prd.baseline.Sharpe,prd_acceptance,primary,0.55,0.005,0.5502929642364435,0.00029296423644342706,PASS,,,rebalancing-checker-prd.md:209,0.55
-prd.baseline.MaxDD,prd_acceptance,primary,-0.467,0.0005,-0.4668813089129533,0.00011869108704670728,PASS,,,rebalancing-checker-prd.md:209,−46.7%
+prd.optimized.CAGR,prd_acceptance,primary,0.125,0.0005,0.12540087019484325,0.00040087019484325026,PASS,,,rebalancing-checker-prd.md:212,optimized CAGR 12.5%
+prd.optimized.Sharpe,prd_acceptance,primary,0.62,0.005,0.6209141739769141,0.0009141739769140678,PASS,,,rebalancing-checker-prd.md:212,Sharpe 0.62
+prd.optimized.MaxDD,prd_acceptance,primary,-0.307,0.0005,-0.30741739721678085,-0.00041739721678085706,PASS,,,rebalancing-checker-prd.md:212,max drawdown −30.7%
+prd.baseline.CAGR,prd_acceptance,primary,0.124,0.0005,0.12409927571179247,9.927571179246808e-05,PASS,,,rebalancing-checker-prd.md:212,baseline 12.4%
+prd.baseline.Sharpe,prd_acceptance,primary,0.55,0.005,0.5502929642364435,0.00029296423644342706,PASS,,,rebalancing-checker-prd.md:212,0.55
+prd.baseline.MaxDD,prd_acceptance,primary,-0.467,0.0005,-0.4668813089129533,0.00011869108704670728,PASS,,,rebalancing-checker-prd.md:212,−46.7%
+headline_1996.optimized.CAGR,headline_1996,primary,0.124,0.0005,0.12395237747524046,-4.762252475953854e-05,PASS,,,rebalancing-checker-prd.md:211,optimized CAGR 12.4%
+headline_1996.optimized.Sharpe,headline_1996,primary,0.78,0.005,0.7792927612175112,-0.0007072387824887949,PASS,,,rebalancing-checker-prd.md:211,Sharpe 0.78
+headline_1996.optimized.MaxDD,headline_1996,primary,-0.307,0.0005,-0.30741739721678063,-0.000417397216780635,PASS,,,rebalancing-checker-prd.md:211,max drawdown −30.7%
+headline_1996.baseline.CAGR,headline_1996,primary,0.124,0.0005,0.1237290144395573,-0.0002709855604426936,PASS,,,rebalancing-checker-prd.md:211,baseline 12.4%
+headline_1996.baseline.Sharpe,headline_1996,primary,0.69,0.005,0.6866842915329484,-0.003315708467051537,PASS,,,rebalancing-checker-prd.md:211,0.69
+headline_1996.baseline.MaxDD,headline_1996,primary,-0.467,0.0005,-0.4668813089129529,0.00011869108704715137,PASS,,,rebalancing-checker-prd.md:211,−46.7%
+headline_1996.original.CAGR,headline_1996,primary,0.12,0.0005,,,N/A,,,rebalancing-checker-prd.md:211,original 12.0%
+headline_1996.original.Sharpe,headline_1996,primary,0.67,0.005,,,N/A,,,rebalancing-checker-prd.md:211,0.67
+headline_1996.original.MaxDD,headline_1996,primary,-0.46399999999999997,0.0005,,,N/A,,,rebalancing-checker-prd.md:211,−46.4%
 oos_etf_2015.etf_qqq.baseline.CAGR,oos_etf_2015,primary,0.162,0.0005,0.1623115994715576,0.00031159947155759427,PASS,0.1623115994715576,0.0,optimized-triggers.md:109,16.2%
 oos_etf_2015.etf_qqq.baseline.Vol,oos_etf_2015,secondary,0.151,0.0005,0.15105604658996935,5.604658996935519e-05,PASS,0.1510560465899693,5.551115123125783e-17,optimized-triggers.md:109,15.1%
 oos_etf_2015.etf_qqq.baseline.Sharpe,oos_etf_2015,primary,0.93,0.005,0.9335034676889743,0.003503467688974249,PASS,0.9335034676889744,1.1102230246251565e-16,optimized-triggers.md:109,0.93

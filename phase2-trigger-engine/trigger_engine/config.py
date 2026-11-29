@@ -43,7 +43,14 @@ class PortfolioConfig:
 class CalendarConfig:
     quarter_end_months: tuple
     monthly_triggers_require_month_end: bool
-    max_input_age_days: Optional[int]
+
+
+@dataclass(frozen=True)
+class StalenessConfig:
+    prices_max_trading_days: int
+    fundamentals_max_days_after_filing: int
+    fundamentals_missing_filing_date: str
+    french_max_months_behind: int
 
 
 @dataclass(frozen=True)
@@ -81,6 +88,8 @@ class T3Config:
     destination: str
     require_human_confirmation: bool
     cut_fraction_all_three_fail: float
+    allow_reviewer_exit_when_all_three_fail: bool
+    manual_clear_only_at_quarter_end: bool
 
 
 @dataclass(frozen=True)
@@ -130,6 +139,7 @@ class ResolverConfig:
 class Config:
     portfolio: PortfolioConfig
     calendar: CalendarConfig
+    staleness: StalenessConfig
     t1: T1Config
     t2: T2Config
     t3: T3Config
@@ -166,8 +176,8 @@ def config_from_dict(raw: dict, source_path: str = "") -> Config:
         calendar = CalendarConfig(
             quarter_end_months=tuple(cal["quarter_end_months"]),
             monthly_triggers_require_month_end=bool(cal["monthly_triggers_require_month_end"]),
-            max_input_age_days=cal.get("max_input_age_days"),
         )
+        staleness = StalenessConfig(**raw["staleness"])
         t1 = T1Config(**raw["t1"])
         t2 = T2Config(**raw["t2"])
         t3 = T3Config(**raw["t3"])
@@ -187,7 +197,7 @@ def config_from_dict(raw: dict, source_path: str = "") -> Config:
         raise ConfigError(f"missing config key: {e}") from e
     except TypeError as e:
         raise ConfigError(f"bad config section: {e}") from e
-    cfg = Config(portfolio, calendar, t1, t2, t3, t4, t5, t6, resolver, tol, source_path)
+    cfg = Config(portfolio, calendar, staleness, t1, t2, t3, t4, t5, t6, resolver, tol, source_path)
     validate_config(cfg)
     return cfg
 
@@ -217,6 +227,8 @@ def validate_config(cfg: Config) -> None:
     if cfg.t6.total_steps != expect:
         raise ConfigError(f"t6.total_steps={cfg.t6.total_steps} does not match {cfg.t6.step_convention} "
                           f"from {cfg.t6.start} to {cfg.t6.end} (expected {expect})")
+    if cfg.staleness.fundamentals_missing_filing_date not in ("use_period_end", "skip"):
+        raise ConfigError("staleness.fundamentals_missing_filing_date must be 'use_period_end' or 'skip'")
     if cfg.t2.shortfall_aggregation not in ("sum", "compound"):
         raise ConfigError("t2.shortfall_aggregation must be 'sum' or 'compound'")
     if cfg.resolver.equity_adjustment_mode not in ("prd_literal", "backtest"):

@@ -1,5 +1,6 @@
 {
-  "run_date": "2030-02-28",
+  "asof_date": "2030-02-28",
+  "run_date": "2030-03-01",
   "data_timestamp": "2030-02-28T16:00:00-05:00",
   "run_type": "event",
   "rebalance_due": true,
@@ -75,8 +76,8 @@
       "state_changed": true,
       "reason": "T1 released",
       "values": {
-        "drawdown": 0.062,
-        "above_ma10": true,
+        "t1_sp500_dd": 0.062,
+        "above_sma10": true,
         "stage_before": "defensive",
         "stage_after": "normal",
         "sgov_level": 0.0
@@ -109,8 +110,9 @@
       "state_changed": false,
       "reason": "T4 not fired",
       "values": {
-        "zscore": 0.8,
-        "rise_12m": -0.04
+        "t4_relpb_z": 0.8,
+        "t4_relpb_d12": -0.040822,
+        "rise_12m_pct": -0.04
       }
     },
     {

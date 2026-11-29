@@ -52,7 +52,7 @@ def test_state_json_resume_equals_in_memory(cfg):
 
 
 def test_t3_gate_through_engine(cfg):
-    f = FundamentalsInput(1.03, 2.07, 0.067, 0.134, 1.79, 2.08)
+    f = FundamentalsInput(1.03, 2.07, 0.067, 0.134, 1.79, 2.08, filing_date=dt.date(2029, 2, 1))
     r = run(dt.date(2029, 2, 28), fundamentals={"NWSA": f})
     assert r.signals["T3"].status == "pending_review" and "T3" not in r.fired
     r = run(dt.date(2029, 3, 31), r.state, t3_reviews={"NWSA": True})

@@ -55,14 +55,37 @@ cut_fraction}}}, t4{active, since}`. `cut_fraction` is kept only so older state 
 it `null`, and Phase 3 sizes the cut from config.
 
 ## Rules (PRD §4; thresholds in config)
-- **T1**: fires on drawdown ≥ 10% (inclusive), using `t1_sp500_dd` as a positive decimal or else 1 − close/52w high. Escalates at ≥ 15%. Redeploys on the first month-end close strictly above the 10-month MA (`t1_sma10`). States: normal → defensive → escalated → normal.
-- **T2**: fires when SPMO trails the S&P 500 in each of the last 3 months and the total shortfall is ≥ 1.5% (inclusive). It then holds for 6 months: if it fires in 2029-01, it ends at the 2029-07 run. There is no early exit and no re-fire during the hold, and it retests the month after.
-- **T3**: uses **annual fiscal-year figures, latest FY vs prior FY** (`basis=annual`). Quarterly YoY rows are logged as an *early warning only* and never fire. A test fails on EPS < −10%, ROE < −3 pts, or Debt/EBITDA > +0.5× (all strict). Negative or zero prior EPS makes the EPS test **not evaluable**, and so does a missing debt line or EBITDA ≤ 0 for Debt/EBITDA (e.g. ANET). A name fires only with **2 failures among the tests that can be evaluated**, and every not-evaluable test is logged with its cause. A fired name is `pending` until a person confirms there is no one-time item (`t3_reviews`). A cut stays until new annual data shows fewer than 2 evaluable failures.
-- **T4**: fires when z > 2 and the 12-month log change `t4_relpb_d12` > ln(1 + 0.25) = 0.2231 (both strict, threshold derived from config). It restores when z < 0.5 (strict). It uses French months only and never the nowcast columns.
-- **T5**: each January from 2029 to 2032, flags *watch* if A < 95% of 300,000·1.07^(t−2027) **and** A·1.05^(2033−t) < $458,112 (both strict). In January 2033 it reports the shortfall and min(shortfall, Section B) in dollars. Funding and books belong to Phase 3.
-- **T6**: reports "step n of 10" for the calendar quarter containing asof_date (`ten_step`, same as `optimize.targets.glide_step`). Q4 2030 is step 1 and January 2033 is step 10. Before Q4 2030 it is `not_scheduled` with 0 of 10.
-- **month_complete=False** (Phase 1 current month): no rule is evaluated and state is unchanged.
-- **Missing or stale input**: the trigger is skipped with a reason and its state is left unchanged.
+General rule (decided 2026-11-29): where the PRD is silent, Phase 2 matches the research engine
+`backtest/engine.py` `run()` so Phase 5 can reproduce the results. `thresholds.toml` cites the line for each choice.
+
+- **T1**: fires on drawdown ≥ 10% (inclusive; `t1_sp500_dd` positive, else 1 − close/52w high) and escalates at ≥ 15%. It redeploys on a month-end close strictly above the 10-month MA (`t1_sma10`). States: normal → defensive → escalated → normal.
+  - *Same-month redeploy is allowed*, as in engine.py: the entry check (line 56) and the SMA exit (lines 64–67) run in the same iteration. A month that crosses 10% while closing above the MA ends with T1 normal.
+  - *No step-down* from escalated to defensive: engine.py ratchets `t1_maxdd` (line 57) and takes the tier from it (line 83), and resets only at exit (line 67).
+- **T2**: SPMO must trail the S&P 500 strictly (`x < 0`, engine.py line 36) in each of the last 3 months. The total shortfall is the plain **sum** of the monthly differences (line 39) and must be **strictly** more than 1.5% (`cum < -delta`, line 40), so exactly 1.5% does not fire.
+  - Hold is 6 months (lines 41–45): a signal in 2029-01 ends at the 2029-07 run. No early exit, no re-fire during the hold, and it retests the month after.
+  - Difference from engine.py: a missing month skips T2 (PRD §6), where `np.nansum` would count it as 0.
+- **T3**: uses **annual fiscal-year figures** (latest FY vs prior FY). Quarterly YoY rows are logged as an early warning only.
+  - Tests: EPS < −10%, ROE < −3 pts, Debt/EBITDA > +0.5× (all strict).
+  - Not evaluable: negative or zero prior EPS makes the EPS test not evaluable. A missing debt line or EBITDA ≤ 0 makes Debt/EBITDA not evaluable. Each case is logged.
+  - Firing: a name fires with ≥ 2 failures among the tests that can be evaluated.
+  - **Human gate**: a new signal is `pending_review` with action `halve`, including when all 3 tests fail. The reviewer passes `t3_reviews[name]`: `True`/`{"decision": "confirm"}` (halve), `{"decision": "confirm", "action": "exit"}` (allowed only when all 3 failed), `False`/`{"decision": "reject"}` (one-time item), or `{"decision": "clear"}`. Every decision is appended to the cut's `review_log` with reviewer and note.
+  - **No automatic restore**: a cut stays even if later data shows fewer than 2 failures (`held_below_threshold`). It ends only when a person clears it on a quarter-end run. A clear on any other run is logged and ignored. Cleared names move to `t3.cleared`.
+  - If the failed tests change after a review, the review is kept, `rereview` is set and the change is logged.
+  - Phase 2 records the action (`halve`/`exit`) only. Phase 3 sizes the cut.
+- **T4**: fires when z > 2 and the 12-month log change `t4_relpb_d12` > ln(1.25) = 0.2231 (strict, from config). It restores when z < 0.5 (strict, as engine.py lines 48–51). The backtest used 0.22 (line 49 / configs.py); Atlas is measuring the difference. Uses the latest French month at or before the run month, never the nowcast.
+- **T5**: each January from 2029 to 2032, flags *watch* if A < 95% of 300,000·1.07^(t−2027) **and** A·1.05^(2033−t) < $458,112 (both strict). In January 2033 it reports the shortfall and min(shortfall, Section B) in dollars. The funding plan belongs to Phase 3.
+- **T6**: reports "step n of 10" for the calendar quarter containing asof_date (`ten_step`, same as `optimize.targets.glide_step`, and as PRD draft v3 §7 "quarter 2 of 10"). Q4 2030 is step 1, January 2033 is step 10, and before Q4 2030 it is `not_scheduled` with 0 of 10.
+- **month_complete=False**: no rule is evaluated and state is unchanged.
+- **Missing input**: the trigger is skipped with a reason and its state is left unchanged.
+
+## Staleness (config `[staleness]`; stale ⇒ skip the trigger and log why, state unchanged)
+| input | limit | measured |
+|---|---|---|
+| prices: T1 market data, T5 holdings | > 5 NYSE trading days | trading days after the data's `asof_date` up to the run's asof_date |
+| fundamentals: T3, per name | > 120 days after filing | calendar days from `FundamentalsInput.filing_date` to asof_date. If no filing date is given, from `period_end` (`fundamentals_missing_filing_date = "use_period_end"`, or `"skip"`) |
+| French data: T4 | > 2 months behind | month index of the French month vs the run month |
+Data dated after the run's asof_date is always stale. Phase 1's `t3_inputs.csv` has no filing date yet, so with
+current data every annual row is measured from its fiscal period end, and all 11 names are stale as of 2026-10.
 
 ## Dates
 `asof_date` = `CheckerInputs.as_of`, the calendar month-end of the data month (quarter-end on quarterly runs).
@@ -72,14 +95,12 @@ Memorial, Juneteenth, July 4, Labor, Thanksgiving and Christmas, with Saturday h
 holidays Monday, and no Friday close for a Saturday New Year's. For example, 2030-12-31 gives 2031-01-02.
 Unscheduled closures aren't known in advance, so pass run_date explicitly to override.
 
-## Open questions (marked `TODO(open-question)` in thresholds.toml)
-1. T1 same-month redeploy: default true, to match the backtest.
-2. T1 step-down from 50% to 35% before the redeploy: default no, to match the backtest.
-3. T2 "total shortfall" is the sum of monthly differences (backtest), not compounded.
-4. T2 boundary: the PRD says "at least 1.5%" (inclusive), but the backtest used strict.
-5. T3 when all 3 tests fail: the PRD says halve and optimized-triggers says exit. Phase 3 sizes it.
-6. T3 restore rule is not in the PRD. The cut is held until new annual data shows fewer than 2 evaluable fails.
-7. T4: the backtest used a log change > 0.22, but Phase 2 uses ln(1.25) = 0.2231 per the PRD. Phase 5 should note the gap.
-8. Staleness window in days is not in the PRD, so `max_input_age_days` is unset.
-9. Phase 3 `equity_adjustment_mode` (prd_literal vs backtest) is still flagged. Phase 2 only stores it.
-10. T6: the PRD §7 sample says "quarter 2 of 9", while the coordinator's ten_step gives "2 of 10".
+## Decisions (2026-11-29) and what is still open
+Recorded as `DECISION` notes in `thresholds.toml`; no `TODO` remains there.
+- **Matches engine.py:** T1 same-month redeploy; T1 no step-down; T2 strict comparison and summed shortfall.
+- **T3:** all-3-fail halves behind the gate (reviewer may exit, logged); no automatic restore; manual clear at a quarterly rebalance.
+- **T4:** ln(1.25) per the PRD (backtest 0.22; Atlas measuring).
+- **Staleness:** 5 trading days, 120 days after filing, 2 months.
+- **T6:** closed (PRD v3).
+- **Still open, Phase 3's call:** `equity_adjustment_mode` (prd_literal vs backtest). Phase 2 only stores it.
+- **T5 funding order** when SGOV plus the most overweight holding fall short: Phase 3 (optimize/transfer.py).

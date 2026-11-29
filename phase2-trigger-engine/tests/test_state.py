@@ -26,7 +26,10 @@ def test_round_trip_json():
 def test_adapter_dict_shape_round_trips():
     s = EngineState.from_dict(ENGINE)          # old dicts without asof_date/run_date still load
     d = s.to_dict()
-    assert {k: d[k] for k in ENGINE} == ENGINE
+    assert {k: d[k] for k in ENGINE if k != "t3"} == {k: v for k, v in ENGINE.items() if k != "t3"}
+    for n, c in ENGINE["t3"]["cuts"].items():
+        assert {k: d["t3"]["cuts"][n][k] for k in c} == c
+    assert d["t3"]["cuts"]["NWSA"]["action"] == "halve" and d["t3"]["cleared"] == {}
     assert d["asof_date"] == "2031-01-31" and d["run_date"] is None
 
 

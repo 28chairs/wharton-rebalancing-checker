@@ -89,19 +89,19 @@ target["SPMO"] -= 0.10
 target["QUAL"] += 0.10
 total = 212_400.0
 write("quarterly_t6_t2", {
-    "run_date": "2031-01-02", "data_timestamp": "2030-12-31T16:00:00-05:00", "run_type": "quarterly",
+    "asof_date": "2030-12-31", "run_date": "2031-01-02", "data_timestamp": "2030-12-31T16:00:00-05:00", "run_type": "quarterly",
     "rebalance_due": True, "rebalance_reasons": ["quarter-end rebalance", "T2 changed state"],
     "section_a_value": 418_900.0,
     "holdings": holdings(drifted(total, {"SPMO": 0.31, "QUAL": 0.41, "SGOV": 0.085}), 850.0),
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.041, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.041, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "fired", {"months_trailing": 3, "window_months": 3, "total_difference": -0.018,
                              "monthly_differences": [-0.004, -0.009, -0.005],
                              "start_month": "2031-01", "end_month": "2031-07"}),
         trig("T3", "not_fired", {}, reason="T3 not fired: no 2-of-3 fails"),
-        trig("T4", "not_fired", {"zscore": 1.2, "rise_12m": 0.06}),
+        trig("T4", "not_fired", {"t4_relpb_z": 1.2, "t4_relpb_d12": 0.058269, "rise_12m_pct": 0.06}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
-        trig("T6", "fired", {"step": 2, "steps": 10}),
+        trig("T6", "fired", {"step": 2, "steps": 10, "step_label": "2 of 10"}),
     ],
     "targets": {"weights": rnd(target), "base": "glide", "base_weights": rnd(base),
                 "glide_step": {"quarter": 2, "of": 10},
@@ -112,14 +112,14 @@ write("quarterly_t6_t2", {
 
 # B) Quarter-end 2029-03-30, no trigger fired: plain quarterly rebalance back to IPS targets
 write("quarterly_no_signal", {
-    "run_date": "2029-03-30", "data_timestamp": "2029-03-30T16:00:00-04:00", "run_type": "quarterly",
+    "asof_date": "2029-03-30", "run_date": "2029-04-02", "data_timestamp": "2029-03-30T16:00:00-04:00", "run_type": "quarterly",
     "section_a_value": 331_500.0,
     "holdings": holdings(drifted(163_250.0, {"SPMO": 0.372, "QUAL": 0.388, "SGOV": 0.043}), 410.0),
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.027, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.027, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "not_fired", {"months_trailing": 1, "window_months": 3, "total_difference": -0.004}),
         trig("T3", "not_fired", {"names": {"ADSK": {"failed": 1}}}),
-        trig("T4", "not_fired", {"zscore": 1.13, "rise_12m": -0.015}),
+        trig("T4", "not_fired", {"t4_relpb_z": 1.13, "t4_relpb_d12": -0.015114, "rise_12m_pct": -0.015}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "not_scheduled", {},
              reason="T6 not started: glide path begins 2030-10-01 (Q4 2030)."),
@@ -129,14 +129,14 @@ write("quarterly_no_signal", {
 
 # C) Month-end 2029-05-31, no trigger fired: no signal, no trade
 write("monthly_no_signal", {
-    "run_date": "2029-05-31", "data_timestamp": "2029-05-31T16:00:00-04:00", "run_type": "monthly",
+    "asof_date": "2029-05-31", "run_date": "2029-06-01", "data_timestamp": "2029-05-31T16:00:00-04:00", "run_type": "monthly",
     "rebalance_due": False, "rebalance_reasons": [],
     "holdings": holdings(drifted(166_000.0, {"SPMO": 0.36, "QUAL": 0.395, "SGOV": 0.048}), 300.0),
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.019, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.019, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "not_fired", {"months_trailing": 0, "window_months": 3, "total_difference": 0.006}),
         trig("T3", "skipped", reason="T3 skipped: no new quarterly fundamentals this month"),
-        trig("T4", "not_fired", {"zscore": 1.05, "rise_12m": -0.008}),
+        trig("T4", "not_fired", {"t4_relpb_z": 1.05, "t4_relpb_d12": -0.008032, "rise_12m_pct": -0.008}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "not_scheduled", {}, reason="T6 not started: glide path begins 2030-10-01 (Q4 2030)."),
     ],
@@ -149,10 +149,10 @@ t3["NWSA"] = 0.0075
 t3["SHOP"] = 0.0075
 t3["QUAL"] += 0.015
 write("quarterly_t3", {
-    "run_date": "2029-06-29", "data_timestamp": "2029-06-29T16:00:00-04:00", "run_type": "quarterly",
+    "asof_date": "2029-06-29", "run_date": "2029-07-02", "data_timestamp": "2029-06-29T16:00:00-04:00", "run_type": "quarterly",
     "holdings": holdings(drifted(168_900.0, {"SPMO": 0.355, "QUAL": 0.395, "SGOV": 0.05}), 520.0),
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.033, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.033, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "not_fired", {"months_trailing": 2, "window_months": 3, "total_difference": -0.011}),
         trig("T3", "fired", {"names": {
             "NWSA": {"failed": 2, "eps_change": -0.502, "roe_change_points": -6.7, "debt_ebitda_change": -0.29},
@@ -174,58 +174,57 @@ t1 = {k: (0.35 if k == "SGOV" else v * scale) for k, v in IPS.items()}
 adj = [{"trigger": "T1", "ticker": k, "delta": round(t1[k] - IPS[k], 8),
         "note": "fund SGOV pro rata" if k != "SGOV" else "raise SGOV to 35%"} for k in IPS]
 write("event_t1_defend", {
-    "run_date": "2029-10-31", "data_timestamp": "2029-10-31T16:00:00-04:00", "run_type": "event",
+    "asof_date": "2029-10-31", "run_date": "2029-11-01", "data_timestamp": "2029-10-31T16:00:00-04:00", "run_type": "event",
     "rebalance_due": True, "rebalance_reasons": ["T1 changed state"],
     "holdings": holdings(drifted(151_700.0, {"SPMO": 0.34, "QUAL": 0.41, "SGOV": 0.055}), 260.0),
     "triggers": [
-        trig("T1", "fired", {"drawdown": 0.114, "above_ma10": False, "stage_before": "normal",
+        trig("T1", "fired", {"t1_sp500_dd": 0.114, "above_sma10": False, "stage_before": "normal",
                              "stage_after": "defensive", "sgov_level": 0.35}),
         trig("T2", "not_fired", {"months_trailing": 1, "window_months": 3, "total_difference": -0.006}),
         trig("T3", "pending_review", {"names": {"SHOP": {"failed": 2}}, "pending_review": ["SHOP"],
                                       "active_cuts": []}),
-        trig("T4", "not_fired", {"zscore": 0.9, "rise_12m": -0.09}),
+        trig("T4", "not_fired", {"t4_relpb_z": 0.9, "t4_relpb_d12": -0.094311, "rise_12m_pct": -0.09}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "not_scheduled", {}, reason="T6 not started: glide path begins 2030-10-01 (Q4 2030)."),
     ],
     "targets": {"weights": rnd(t1), "base": "ips", "base_weights": rnd(IPS), "adjustments": adj},
 })
 
-# F) January 2033: T5 transfer (SGOV first) at the end of the glide path
+# F) January 2033: T5 transfer at the end of the glide path. Targets are Phase 3's post-transfer
+#    end mix (10/50/5/35), applied by Phase 4 to the remaining Section B value.
 base = glide(10)
 total = 248_000.0
 hold = holdings({k: total * v * 0.996 for k, v in base.items()}, 300.0)
 V = sum(p["shares"] * p["price"] for p in hold["positions"].values()) + hold["cash"]
 T = 41_250.0
-rem = V - T
-t5 = {k: (base[k] * V - T) / rem if k == "SGOV" else base[k] * V / rem for k in base}
 write("jan2033_t5_transfer", {
-    "run_date": "2033-01-03", "data_timestamp": "2032-12-31T16:00:00-05:00", "run_type": "quarterly",
+    "asof_date": "2032-12-31", "run_date": "2033-01-03", "data_timestamp": "2032-12-31T16:00:00-05:00", "run_type": "quarterly",
     "section_a_value": 416_862.0,
     "holdings": hold,
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.05, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.05, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "not_fired", {"months_trailing": 0, "window_months": 3, "total_difference": 0.004}),
         trig("T3", "not_fired", {}, reason="T3 not fired: no 2-of-3 fails"),
-        trig("T4", "not_fired", {"zscore": 0.7, "rise_12m": 0.02}),
+        trig("T4", "not_fired", {"t4_relpb_z": 0.7, "t4_relpb_d12": 0.019803, "rise_12m_pct": 0.02}),
         trig("T5", "fired", {"year": 2033, "section_a_value": 416862.0, "section_b_value": V,
                              "reserve": 458112.0, "shortfall": T, "transfer": T}),
-        trig("T6", "fired", {"step": 10, "steps": 10}),
+        trig("T6", "fired", {"step": 10, "steps": 10, "step_label": "10 of 10"}),
     ],
-    "targets": {"weights": rnd(t5), "base": "glide", "base_weights": rnd(base),
+    "targets": {"weights": rnd(base), "base": "glide", "base_weights": rnd(base),
                 "glide_step": {"quarter": 10, "of": 10}, "transfer_to_section_a": T,
                 "adjustments": [], "notes": {"t5_transfer": {"transfer": T, "shortfall": T, "fully_funded": True}}},
 })
 # G) Month-end 2030-02-28: T1 released (S&P back above 10-month MA) -> redeploy SGOV to target
 write("monthly_t1_redeploy", {
-    "run_date": "2030-02-28", "data_timestamp": "2030-02-28T16:00:00-05:00", "run_type": "event",
+    "asof_date": "2030-02-28", "run_date": "2030-03-01", "data_timestamp": "2030-02-28T16:00:00-05:00", "run_type": "event",
     "rebalance_due": True, "rebalance_reasons": ["T1 released"],
     "holdings": holdings({k: 158_000.0 * (0.35 if k == "SGOV" else v * 0.65 / 0.95) for k, v in IPS.items()}, 200.0),
     "triggers": [
-        trig("T1", "released", {"drawdown": 0.062, "above_ma10": True, "stage_before": "defensive",
+        trig("T1", "released", {"t1_sp500_dd": 0.062, "above_sma10": True, "stage_before": "defensive",
                                 "stage_after": "normal", "sgov_level": 0.0}),
         trig("T2", "not_fired", {"months_trailing": 0, "window_months": 3, "total_difference": 0.01}),
         trig("T3", "not_scheduled", {}, reason="T3 not checked: no new quarterly fundamentals"),
-        trig("T4", "not_fired", {"zscore": 0.8, "rise_12m": -0.04}),
+        trig("T4", "not_fired", {"t4_relpb_z": 0.8, "t4_relpb_d12": -0.040822, "rise_12m_pct": -0.04}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "not_scheduled", {}, reason="T6 not started: glide path begins 2030-10-01 (Q4 2030)."),
     ],
@@ -234,15 +233,15 @@ write("monthly_t1_redeploy", {
 
 # H) Month-end 2031-02-28: T2 hold still active, T6 active, nothing changed state -> no trade
 write("monthly_active_hold", {
-    "run_date": "2031-02-28", "data_timestamp": "2031-02-28T16:00:00-05:00", "run_type": "monthly",
+    "asof_date": "2031-02-28", "run_date": "2031-03-03", "data_timestamp": "2031-02-28T16:00:00-05:00", "run_type": "monthly",
     "holdings": holdings(drifted(214_000.0, {"SPMO": 0.20, "QUAL": 0.51, "SGOV": 0.115}), 600.0),
     "triggers": [
-        trig("T1", "not_fired", {"drawdown": 0.03, "above_ma10": True, "stage_after": "normal"}),
+        trig("T1", "not_fired", {"t1_sp500_dd": 0.03, "above_sma10": True, "stage_after": "normal"}),
         trig("T2", "active", {"start_month": "2031-01", "end_month": "2031-07"}),
         trig("T3", "not_scheduled", {}, reason="T3 not checked: no new quarterly fundamentals"),
-        trig("T4", "not_fired", {"zscore": 1.25, "rise_12m": 0.07}),
+        trig("T4", "not_fired", {"t4_relpb_z": 1.25, "t4_relpb_d12": 0.067659, "rise_12m_pct": 0.07}),
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
-        trig("T6", "active", {"step": 2, "steps": 10}),
+        trig("T6", "active", {"step": 2, "steps": 10, "step_label": "2 of 10"}),
     ],
     "targets": {"weights": rnd(target_a), "base": "glide", "base_weights": rnd(base_a),
                 "glide_step": {"quarter": 2, "of": 10}, "adjustments": []},

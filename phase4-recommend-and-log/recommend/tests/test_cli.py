@@ -34,3 +34,14 @@ def test_cli_rejects_bad_input(tmp_path, capsys):
     bad.write_text((FIXTURES / "jan2033_t5_transfer.json").read_text().replace("2033-01-03", "2031-01-03"))
     assert main(["--log", str(tmp_path / "l.jsonl"), "run", "--input", str(bad), "--dry-run"]) == 2
     assert "January 2033" in capsys.readouterr().err
+
+
+def test_cli_settings_flags(tmp_path, capsys):
+    fx = str(FIXTURES / "quarterly_no_signal.json")
+    assert main(["--log", str(tmp_path / "l"), "run", "--input", fx, "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "Buy SGOV (cash sweep)" in out and "Buy FIG" not in out          # $100 min skips the $35 FIG buy
+    assert main(["--log", str(tmp_path / "l"), "run", "--input", fx, "--dry-run",
+                 "--no-sweep", "--min-trade", "0"]) == 0
+    out = capsys.readouterr().out
+    assert "cash sweep" not in out and "Buy FIG" in out

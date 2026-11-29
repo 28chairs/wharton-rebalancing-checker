@@ -40,13 +40,20 @@ def test_positive_dd_and_renamed_fields(tmp_path, cfg):
     assert r.signals["T1"].status == "fired"            # 0.10 positive = 10% below the high, inclusive
 
 
-def test_t4_log_d12_and_blank_french_cells(tmp_path, cfg):
+def test_t4_latest_french_month_and_staleness(tmp_path, cfg):
     p = write(tmp_path, [row("2029-01"), row("2029-02"), row("2029-03", t4_relpb_z="2.4", t4_relpb_d12="0.2232"),
-                         row("2029-04", t4_relpb_z_nowcast="3.0", t4_relpb_d12_nowcast="0.9")])
+                         row("2029-04", t4_relpb_z_nowcast="0.1", t4_relpb_d12_nowcast="-0.9"),
+                         row("2029-05"), row("2029-06")])
     rows = load_signals_monthly(p)
     assert evaluate(inputs_for_month("2029-03", rows), None, cfg).signals["T4"].status == "fired"
-    # nowcast columns are never used: French cells blank -> skipped
-    assert evaluate(inputs_for_month("2029-04", rows), None, cfg).signals["T4"].status == "skipped"
+    # April and May reuse the March French reading (1 and 2 months behind); nowcast columns are ignored
+    i = inputs_for_month("2029-04", rows)
+    assert i.tech.asof_date == dt.date(2029, 3, 31) and i.tech.t4_relpb_z == 2.4
+    assert evaluate(i, None, cfg).signals["T4"].status == "fired"
+    assert evaluate(inputs_for_month("2029-05", rows), None, cfg).signals["T4"].status == "fired"
+    # June: 3 months behind -> stale -> skipped
+    r = evaluate(inputs_for_month("2029-06", rows), None, cfg)
+    assert r.signals["T4"].status == "skipped" and "3 months behind" in r.signals["T4"].reason
 
 
 def test_t2_window_from_rows(tmp_path, cfg):

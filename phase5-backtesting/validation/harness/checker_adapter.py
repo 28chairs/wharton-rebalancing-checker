@@ -121,7 +121,9 @@ class CheckerPipelineAdapter(CheckerAdapter):
                                         t2_active=t2_on, t4_active=t4_on, t6_step=step)
             w = self.opt.build_targets(ts, gcfg).sleeves
             row = {SLEEVE_TO_ASSET[s]: float(v) for s, v in w.items()}
-            row["rebalance"] = (p.month in (3, 6, 9, 12)) or changed
+            # research convention: the first month of a fresh run has no prior state, so it only rebalances on a
+            # quarter-end (engine.run: prev_state None). A live checker would trade at once; this keeps runs comparable.
+            row["rebalance"] = (p.month in (3, 6, 9, 12)) or (changed and k > 0)
             row["state"] = f"{t1_stage}|{int(t2_on)}|{int(t4_on)}"
             rows.append(row)
         t = pd.DataFrame(rows, index=idx)

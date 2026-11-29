@@ -77,3 +77,13 @@ def next_trading_day(d: dt.date) -> dt.date:
     while not is_trading_day(n):
         n += dt.timedelta(days=1)
     return n
+
+
+def trading_days_after(start: dt.date, end: dt.date) -> int:
+    """Number of trading days d with start < d <= end (0 if end <= start)."""
+    n, d = 0, start + dt.timedelta(days=1)
+    while d <= end:
+        if is_trading_day(d):
+            n += 1
+        d += dt.timedelta(days=1)
+    return n

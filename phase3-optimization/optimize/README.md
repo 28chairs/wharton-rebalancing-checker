@@ -17,7 +17,7 @@ Run the tests: `cd /workspace/wharton/checker && python3 -m pytest optimize/test
 | `mean_variance.py` | T2 two-asset SPMO/QUAL mean-variance tilt. It is logged only and capped at 10 points. |
 | `transfer.py` | T5: `reserve_required`, `path_value`, `project_reserve` (January watch, 2029–2032), `plan_transfer` (January 2033 only). |
 | `checks.py` | `check_weights`: weights sum to 100%, no negatives, no leverage, each sleeve name ≤ 3%. |
-| `tests/` | 113 tests; `test_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
+| `tests/` | 113 tests; `test_optimize_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_optimize_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
 
 ## Interface and ownership (coordinator decision, 2026-11-29)
 - **Phase 3 is the single source of Section B target weights.** Every target weight that Phase 4 turns into trades, and that Phase 5/6 report, comes from `build_targets` (plus `plan_transfer` for the T5 dollars). No other phase computes or adjusts target weights. Phase 2's `trigger_engine/resolver.py` only orders and labels fired triggers, and Phase 4's `targets_from_engine_resolution` fallback should not be used for real runs.

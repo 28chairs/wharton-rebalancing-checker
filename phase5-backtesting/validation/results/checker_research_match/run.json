@@ -1,6 +1,6 @@
 {
  "adapter": "checker_research_match",
- "when": "2026-11-29T12:09:44",
+ "when": "2026-11-29T12:15:36",
  "groups": [
   "full_period",
   "oos_etf_2015",
@@ -10,19 +10,19 @@
   "t5_mc"
  ],
  "timing_s": {
-  "full_period": 1.7,
+  "full_period": 2.4,
   "oos_etf_2015": 0.1,
   "episodes": 0.5,
   "episode_data": 0.0,
-  "rolling_5y": 81.5,
-  "t5_mc": 67.4
+  "rolling_5y": 90.9,
+  "t5_mc": 68.9
  },
  "inputs": "research_snapshot/data.py build_long()",
- "code_hash": "deaff2737f22",
- "primary_pass": 51,
- "primary_total": 58,
- "all_pass": 264,
- "all_total": 315,
+ "code_hash": "d607d80f500a",
+ "primary_pass": 57,
+ "primary_total": 64,
+ "all_pass": 270,
+ "all_total": 321,
  "drift": [],
  "notes": [
   "policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original"

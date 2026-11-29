@@ -1,4 +1,10 @@
 trigger,metric,research_value,checker_value,pass,tolerance,source,adapter
+combined,headline_1996.optimized.CAGR,0.124,0.12395237747524046,True,0.0005,rebalancing-checker-prd.md:211,checker_research_match
+combined,headline_1996.optimized.Sharpe,0.78,0.7792927612175112,True,0.005,rebalancing-checker-prd.md:211,checker_research_match
+combined,headline_1996.optimized.MaxDD,-0.307,-0.30741739721678063,True,0.0005,rebalancing-checker-prd.md:211,checker_research_match
+combined,headline_1996.baseline.CAGR,0.124,0.1237290144395573,True,0.0005,rebalancing-checker-prd.md:211,checker_research_match
+combined,headline_1996.baseline.Sharpe,0.69,0.6866842915329484,True,0.005,rebalancing-checker-prd.md:211,checker_research_match
+combined,headline_1996.baseline.MaxDD,-0.467,-0.4668813089129529,True,0.0005,rebalancing-checker-prd.md:211,checker_research_match
 combined,full_period.optimized.CAGR,0.125,0.12540087019484325,True,0.0005,optimized-triggers.md:82,checker_research_match
 combined,full_period.optimized.Sharpe,0.62,0.6209141739769141,True,0.005,optimized-triggers.md:82,checker_research_match
 combined,full_period.optimized.MaxDD,-0.307,-0.30741739721678085,True,0.0005,optimized-triggers.md:82,checker_research_match

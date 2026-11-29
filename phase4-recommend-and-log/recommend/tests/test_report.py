@@ -22,7 +22,9 @@ def test_section7_text_block(load):
     run = load("quarterly_t6_t2")
     txt = render_text(run, build_trade_plan(run))
     first = txt.splitlines()[0]
-    assert first.startswith("Run: 2031-01-02  |  Section B value: $") and first.endswith("Triggers fired: T6, T2")
+    assert first.startswith("Run: 2031-01-02 (data as of 2030-12-31)  |  Section B value: $")
+    assert first.endswith("Triggers fired: T6, T2")
+    assert "Buy SGOV (cash sweep)" in txt
     assert "Sell SPMO" in txt and "Buy QUAL" in txt and "Residual cash:" in txt
 
 

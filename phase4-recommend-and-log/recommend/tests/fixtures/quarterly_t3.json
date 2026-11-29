@@ -1,5 +1,6 @@
 {
-  "run_date": "2029-06-29",
+  "asof_date": "2029-06-29",
+  "run_date": "2029-07-02",
   "data_timestamp": "2029-06-29T16:00:00-04:00",
   "run_type": "quarterly",
   "holdings": {
@@ -71,8 +72,8 @@
       "state_changed": false,
       "reason": "T1 not fired",
       "values": {
-        "drawdown": 0.033,
-        "above_ma10": true,
+        "t1_sp500_dd": 0.033,
+        "above_sma10": true,
         "stage_after": "normal"
       }
     },

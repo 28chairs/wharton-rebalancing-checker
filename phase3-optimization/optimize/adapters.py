@@ -1,13 +1,14 @@
 """Adapters to the neighbouring phases. Duck-typed: nothing from trigger_engine/ or
 recommend/ is imported, so this module works while those phases are still changing.
 
-  Phase 2 -> Phase 3:  states_from_engine(EngineResult | EngineState | dict, asof_date=None, run_date=...)
+  Phase 2 -> Phase 3:  states_from_engine(EngineResult | EngineState | dict)  (dates read from Phase 2)
   Phase 3 -> Phase 4:  to_phase4_targets(TargetResult, transfer_plan=None)
                        -> dict accepted by recommend.contract.TargetWeights.from_dict
                        phase4_run_fields(TargetResult) -> {"run_date": ...} for RunInput
 """
 from __future__ import annotations
 
+import warnings
 from datetime import date
 from typing import Any, Optional
 
@@ -26,30 +27,45 @@ def _d(obj: Any) -> dict:
     return dict(obj)
 
 
-def states_from_engine(engine: Any, asof_date: Optional[date] = None, *, run_date: Optional[date] = None,
-                       t2_mv: Optional[MVInputs] = None, t6_step: Optional[int] = None,
-                       inputs: Optional[dict] = None, as_of: Optional[date] = None) -> TriggerStates:
-    """Build TriggerStates from Phase 2 output.
+def _pick(name: str, from_engine: Optional[date], given: Optional[date], source: str) -> Optional[date]:
+    if from_engine is not None and given is not None and from_engine != given:
+        raise ValueError(f"{name} {given} ({source}) != Phase 2 {name} {from_engine}")
+    return from_engine if from_engine is not None else given
 
-    `engine` may be an EngineResult (or its to_dict(): has "as_of" and "state") or an
-    EngineState (or its dict: has "last_as_of"). Phase 2's as_of / last_as_of IS the data
-    date, so it maps to asof_date. An explicit asof_date must agree with it. run_date (the
-    trade date, Phase 4 RunInput.run_date) is optional; without it the trade date is
-    asof_date + 1 day. `as_of=` is the deprecated alias of run_date (old meaning).
+
+def states_from_engine(engine: Any, as_of: Optional[date] = None, *, asof_date: Optional[date] = None,
+                       run_date: Optional[date] = None, t2_mv: Optional[MVInputs] = None,
+                       t6_step: Optional[int] = None, inputs: Optional[dict] = None) -> TriggerStates:
+    """Build TriggerStates from Phase 2 output. The dates come from Phase 2 itself:
+
+      EngineState (or its dict):            asof_date (else last_as_of), run_date
+      EngineResult (or its to_dict()):      state.asof_date / asof_date / as_of, state.run_date / run_date
+
+    Keyword asof_date / run_date are fallbacks for older states that lack them; if both
+    Phase 2 and the caller give a date they must agree (ValueError otherwise).
+    `as_of` (2nd positional) is DEPRECATED: it means the DATA date (Phase 2's as_of) and is
+    used only as a fallback for asof_date. If run_date is still unknown, TriggerStates uses
+    asof_date + 1 day as the trade date.
 
     T3 cuts: review "confirmed" -> applied; "pending" -> reported, not applied;
-    "rejected" -> ignored. fails = len(failed_tests); cut_fraction taken from the engine.
+    "rejected" -> ignored. fails = len(failed_tests). action "halve" -> config cut
+    (t3_cut_fraction / t3_cut_fraction_all_three); "exit" -> 1.0. rereview -> noted.
     """
     d = _d(engine)
     if "state" in d and isinstance(d["state"], dict):
-        engine_asof, d = d.get("as_of"), d["state"]
+        top, d = d, d["state"]
     else:
-        engine_asof = d.get("last_as_of")
-    engine_asof = to_date(engine_asof)
-    asof_date = to_date(asof_date)
-    if asof_date is not None and engine_asof is not None and asof_date != engine_asof:
-        raise ValueError(f"asof_date {asof_date} != Phase 2 as_of {engine_asof}")
-    asof_date = asof_date or engine_asof
+        top = {}
+    eng_asof = to_date(d.get("asof_date") or top.get("asof_date") or top.get("as_of") or d.get("last_as_of"))
+    eng_run = to_date(d.get("run_date") or top.get("run_date"))
+    if as_of is not None:
+        warnings.warn("states_from_engine(state, as_of) is deprecated: the dates are read from the "
+                      "EngineState (asof_date, run_date)", DeprecationWarning, stacklevel=2)
+        if asof_date is not None and to_date(asof_date) != to_date(as_of):
+            raise ValueError(f"as_of {as_of} (deprecated) conflicts with asof_date {asof_date}")
+        asof_date = asof_date or as_of
+    asof_date = _pick("asof_date", eng_asof, to_date(asof_date), "argument")
+    run_date = _pick("run_date", eng_run, to_date(run_date), "argument")
     stage = (d.get("t1") or {}).get("stage", "normal")
     if stage not in T1_STAGE_TO_TIER:
         raise ValueError(f"unknown T1 stage {stage!r}")
@@ -58,10 +74,17 @@ def states_from_engine(engine: Any, asof_date: Optional[date] = None, *, run_dat
         review = c.get("review", "pending")
         if review == "rejected":
             continue
-        cf = c.get("cut_fraction")
+        action = c.get("action")
+        cf = c.get("cut_fraction")          # legacy field; Phase 2 no longer fills it
+        if action in (None, "halve"):
+            frac = float(cf) if cf else None  # None -> config t3_cut_fraction (Phase 3 owns sizes)
+        elif action == "exit":
+            frac = 1.0                         # reviewer's choice, gated by Phase 2 (all 3 failed)
+        else:
+            raise ValueError(f"unknown T3 action {action!r} for {name}")
         t3[name] = T3Name(fails=len(c.get("failed_tests") or ()), confirmed=(review == "confirmed"),
-                          cut_fraction=float(cf) if cf else None)
-    return TriggerStates(asof_date=asof_date, run_date=to_date(run_date), as_of=as_of,
+                          cut_fraction=frac, rereview=bool(c.get("rereview")))
+    return TriggerStates(asof_date=asof_date, run_date=run_date,
                          t1_tier=T1_STAGE_TO_TIER[stage],
                          t2_active=bool((d.get("t2") or {}).get("active")), t2_mv=t2_mv, t3=t3,
                          t4_active=bool((d.get("t4") or {}).get("active")), t6_step=t6_step,

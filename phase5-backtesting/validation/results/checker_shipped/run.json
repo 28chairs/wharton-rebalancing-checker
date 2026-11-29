@@ -1,0 +1,31 @@
+{
+ "adapter": "checker_shipped",
+ "when": "2026-11-29T12:15:36",
+ "groups": [
+  "full_period",
+  "oos_etf_2015",
+  "episodes",
+  "episode_data",
+  "rolling_5y",
+  "t5_mc"
+ ],
+ "timing_s": {
+  "full_period": 2.4,
+  "oos_etf_2015": 0.1,
+  "episodes": 0.5,
+  "episode_data": 0.0,
+  "rolling_5y": 90.6,
+  "t5_mc": 69.1
+ },
+ "inputs": "research_snapshot/data.py build_long()",
+ "code_hash": "d607d80f500a",
+ "primary_pass": 51,
+ "primary_total": 64,
+ "all_pass": 257,
+ "all_total": 321,
+ "drift": [],
+ "notes": [
+  "policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original"
+ ],
+ "verdict": "FAIL"
+}

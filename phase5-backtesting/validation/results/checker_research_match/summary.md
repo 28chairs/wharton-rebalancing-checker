@@ -1,7 +1,7 @@
 # Phase 5 validation — checker_research_match
 
-Run 2026-11-29T12:09:44 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: deaff2737f22.
-**Verdict: FAIL** — primary 51/58, all 264/315 within rounding.
+Run 2026-11-29T12:15:36 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: d607d80f500a.
+**Verdict: FAIL** — primary 57/64, all 270/321 within rounding.
 Research drift vs snapshot manifest: none.
 
 - Note: policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original
@@ -19,6 +19,7 @@ Research drift vs snapshot manifest: none.
 | full_period | secondary | 0 | 29 | 34 |
 | full_period_is | primary | 0 | 3 | 6 |
 | full_period_is | secondary | 0 | 29 | 34 |
+| headline_1996 | primary | 0 | 3 | 6 |
 | oos_2000_2026 | primary | 1 | 3 | 5 |
 | oos_2000_2026 | secondary | 4 | 29 | 30 |
 | oos_etf_2015 | primary | 0 | 3 | 6 |
@@ -60,12 +61,21 @@ Research drift vs snapshot manifest: none.
 | oos_2000_2026.optimized.CAGR | 0.1020 | 0.1010 | FAIL | optimized-triggers.md:84 |
 | oos_2000_2026.optimized.Sharpe | 0.6800 | 0.6811 | PASS | optimized-triggers.md:84 |
 | oos_2000_2026.optimized.MaxDD | -0.3070 | -0.3074 | PASS | optimized-triggers.md:84 |
-| prd.optimized.CAGR | 0.1250 | 0.1254 | PASS | rebalancing-checker-prd.md:209 |
-| prd.optimized.Sharpe | 0.6200 | 0.6209 | PASS | rebalancing-checker-prd.md:209 |
-| prd.optimized.MaxDD | -0.3070 | -0.3074 | PASS | rebalancing-checker-prd.md:209 |
-| prd.baseline.CAGR | 0.1240 | 0.1241 | PASS | rebalancing-checker-prd.md:209 |
-| prd.baseline.Sharpe | 0.5500 | 0.5503 | PASS | rebalancing-checker-prd.md:209 |
-| prd.baseline.MaxDD | -0.4670 | -0.4669 | PASS | rebalancing-checker-prd.md:209 |
+| prd.optimized.CAGR | 0.1250 | 0.1254 | PASS | rebalancing-checker-prd.md:212 |
+| prd.optimized.Sharpe | 0.6200 | 0.6209 | PASS | rebalancing-checker-prd.md:212 |
+| prd.optimized.MaxDD | -0.3070 | -0.3074 | PASS | rebalancing-checker-prd.md:212 |
+| prd.baseline.CAGR | 0.1240 | 0.1241 | PASS | rebalancing-checker-prd.md:212 |
+| prd.baseline.Sharpe | 0.5500 | 0.5503 | PASS | rebalancing-checker-prd.md:212 |
+| prd.baseline.MaxDD | -0.4670 | -0.4669 | PASS | rebalancing-checker-prd.md:212 |
+| headline_1996.optimized.CAGR | 0.1240 | 0.1240 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.optimized.Sharpe | 0.7800 | 0.7793 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.optimized.MaxDD | -0.3070 | -0.3074 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.baseline.CAGR | 0.1240 | 0.1237 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.baseline.Sharpe | 0.6900 | 0.6867 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.baseline.MaxDD | -0.4670 | -0.4669 | PASS | rebalancing-checker-prd.md:211 |
+| headline_1996.original.CAGR | 0.1200 | — | N/A | rebalancing-checker-prd.md:211 |
+| headline_1996.original.Sharpe | 0.6700 | — | N/A | rebalancing-checker-prd.md:211 |
+| headline_1996.original.MaxDD | -0.4640 | — | N/A | rebalancing-checker-prd.md:211 |
 | oos_etf_2015.etf_qqq.baseline.CAGR | 0.1620 | 0.1623 | PASS | optimized-triggers.md:109 |
 | oos_etf_2015.etf_qqq.baseline.Sharpe | 0.9300 | 0.9335 | PASS | optimized-triggers.md:109 |
 | oos_etf_2015.etf_qqq.baseline.MaxDD | -0.2510 | -0.2513 | PASS | optimized-triggers.md:109 |

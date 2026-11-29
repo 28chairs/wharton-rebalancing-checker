@@ -6,7 +6,8 @@ None and the matching trigger is skipped with a logged reason.
 
 Units (DATA_FORMATS.md): t1_sp500_dd is a POSITIVE drawdown; t4_relpb_d12 is a
 LOG change; returns are decimals; ROE is a decimal. T4 uses the French columns
-only (never the *_nowcast columns), so T4 is skipped after the last French month.
+only (never the *_nowcast columns): the latest French month at or before the run month
+is used, and the engine skips T4 when it is more than the configured months behind.
 """
 from __future__ import annotations
 
@@ -76,8 +77,15 @@ def inputs_for_month(month: str, rows: Mapping[str, dict], t3_csv: Optional[Path
     mom_rows = [rows[m] for m in months]
     momentum = MomentumInputs([_f(x.get("spmo_return")) for x in mom_rows],
                               [_f(x.get("sp500_return")) for x in mom_rows], months)
-    tech = TechValuationInputs(_f(r.get("t4_relpb_z")), _f(r.get("rel_pb")), _f(r.get("rel_pb_12m_ago")),
-                               month_end(month), _f(r.get("t4_relpb_d12")))
+    # T4: latest French month at or before `month` (never the nowcast columns). Its own
+    # month-end is the asof_date, so the engine's French staleness limit applies.
+    french = [m for m in sorted(rows) if m <= month and _f(rows[m].get("t4_relpb_z")) is not None]
+    if french:
+        fr = rows[french[-1]]
+        tech = TechValuationInputs(_f(fr.get("t4_relpb_z")), _f(fr.get("rel_pb")), _f(fr.get("rel_pb_12m_ago")),
+                                   month_end(french[-1]), _f(fr.get("t4_relpb_d12")))
+    else:
+        tech = TechValuationInputs(None, asof_date=month_end(month))
     annual = quarterly = None
     if t3_csv:
         annual, quarterly = load_t3_inputs(t3_csv)

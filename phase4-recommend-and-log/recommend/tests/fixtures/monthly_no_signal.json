@@ -1,5 +1,6 @@
 {
-  "run_date": "2029-05-31",
+  "asof_date": "2029-05-31",
+  "run_date": "2029-06-01",
   "data_timestamp": "2029-05-31T16:00:00-04:00",
   "run_type": "monthly",
   "rebalance_due": false,
@@ -73,8 +74,8 @@
       "state_changed": false,
       "reason": "T1 not fired",
       "values": {
-        "drawdown": 0.019,
-        "above_ma10": true,
+        "t1_sp500_dd": 0.019,
+        "above_sma10": true,
         "stage_after": "normal"
       }
     },
@@ -105,8 +106,9 @@
       "state_changed": false,
       "reason": "T4 not fired",
       "values": {
-        "zscore": 1.05,
-        "rise_12m": -0.008
+        "t4_relpb_z": 1.05,
+        "t4_relpb_d12": -0.008032,
+        "rise_12m_pct": -0.008
       }
     },
     {

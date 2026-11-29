@@ -1,0 +1,158 @@
+{
+  "asof_date": "2026-10-31",
+  "run_date": "2026-11-02",
+  "engine": {
+    "fired": [],
+    "changed": [],
+    "warnings": [
+      "T3 skipped: skipped as stale: ADBE: 335 days since period end (filing date not supplied) 2025-11-30 (limit 120); ADSK: 273 days since period end (filing date not supplied) 2026-01-31 (limit 120); ANET: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); AVGO: 365 days since period end (filing date not supplied) 2025-10-31 (limit 120); DUOL: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); FIG: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); MSFT: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); NWSA: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); SCHL: 153 days since period end (filing date not supplied) 2026-05-31 (limit 120); SHOP: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); TSM: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); quarterly YoY early warning (does not fire): DUOL."
+    ],
+    "signals": {
+      "T1": {
+        "status": "not_fired",
+        "reason": "T1 not fired: S&P 500 month-end close 7,580.07 is 3.1% below its 52-week high 7,818.93; 10-month MA 7,304.23 (close above MA); below the 10% threshold."
+      },
+      "T2": {
+        "status": "not_fired",
+        "reason": "T2 not fired: monthly SPMO minus S&P 500 differences -0.41%, 3.55%, -9.19%; SPMO trailed in 2 of the last 3 months."
+      },
+      "T3": {
+        "status": "skipped",
+        "reason": "T3 skipped: skipped as stale: ADBE: 335 days since period end (filing date not supplied) 2025-11-30 (limit 120); ADSK: 273 days since period end (filing date not supplied) 2026-01-31 (limit 120); ANET: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); AVGO: 365 days since period end (filing date not supplied) 2025-10-31 (limit 120); DUOL: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); FIG: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); MSFT: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); NWSA: 123 days since period end (filing date not supplied) 2026-06-30 (limit 120); SCHL: 153 days since period end (filing date not supplied) 2026-05-31 (limit 120); SHOP: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); TSM: 304 days since period end (filing date not supplied) 2025-12-31 (limit 120); quarterly YoY early warning (does not fire): DUOL."
+      },
+      "T4": {
+        "status": "not_fired",
+        "reason": "T4 not fired: tech relative price-to-book z-score 1.13 (needs > 2.0), 12-month change -1.5% (log -0.0146; needs > 25%, log 0.2231)."
+      },
+      "T5": {
+        "status": "not_scheduled",
+        "reason": "T5 not checked: runs each January from 2029 to 2033."
+      },
+      "T6": {
+        "status": "not_scheduled",
+        "reason": "T6 not started: glide path begins 2030-10-01."
+      }
+    }
+  },
+  "states": {
+    "t1_tier": 0,
+    "t2_active": false,
+    "t4_active": false,
+    "t3": {}
+  },
+  "mv_window": [
+    "2023-11",
+    "2026-10",
+    36
+  ],
+  "targets": {
+    "asof_date": "2026-10-31",
+    "run_date": "2026-11-02",
+    "weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "sleeves": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "GROWTH": 0.2,
+      "SGOV": 0.05
+    },
+    "steps": [
+      {
+        "trigger": "BASE",
+        "description": "PRD \u00a72 targets 35/40/20/5 (glide not started)",
+        "weights_after": {
+          "SPMO": 0.35,
+          "QUAL": 0.4,
+          "SGOV": 0.05,
+          "MSFT": 0.03,
+          "AVGO": 0.025,
+          "TSM": 0.025,
+          "ANET": 0.02,
+          "ADBE": 0.025,
+          "NWSA": 0.015,
+          "ADSK": 0.015,
+          "SHOP": 0.015,
+          "FIG": 0.01,
+          "SCHL": 0.01,
+          "DUOL": 0.01
+        }
+      }
+    ],
+    "mv_tilt": null,
+    "checks": {
+      "ok": true,
+      "violations": []
+    },
+    "notes": []
+  },
+  "checks": {
+    "ok": true,
+    "violations": []
+  },
+  "phase4_targets": {
+    "weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "base": "ips",
+    "base_weights": {
+      "SPMO": 0.35,
+      "QUAL": 0.4,
+      "SGOV": 0.05,
+      "MSFT": 0.03,
+      "AVGO": 0.025,
+      "TSM": 0.025,
+      "ANET": 0.02,
+      "ADBE": 0.025,
+      "NWSA": 0.015,
+      "ADSK": 0.015,
+      "SHOP": 0.015,
+      "FIG": 0.01,
+      "SCHL": 0.01,
+      "DUOL": 0.01
+    },
+    "adjustments": [],
+    "glide_step": null,
+    "transfer_to_section_a": 0.0,
+    "notes": {
+      "checks": {
+        "ok": true,
+        "violations": []
+      },
+      "notes": [],
+      "dates": {
+        "asof_date": "2026-10-31",
+        "run_date": "2026-11-02",
+        "glide_keyed_on": "quarter of (asof_date + 1 day) = quarter of run_date"
+      }
+    }
+  },
+  "holdings_asof": "2026-11-27",
+  "section_a_total": 300000.0
+}

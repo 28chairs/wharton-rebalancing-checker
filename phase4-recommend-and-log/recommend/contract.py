@@ -93,6 +93,16 @@ def next_weekday(d: date) -> date:
     return n
 
 
+def next_trading_day(d: date) -> date:
+    """Next NYSE trading day, using Phase 2's rule-based calendar when importable
+    (trigger_engine/trading_calendar.py), else the next weekday."""
+    try:
+        from trigger_engine.trading_calendar import next_trading_day as _ntd
+        return _ntd(d)
+    except Exception:
+        return next_weekday(d)
+
+
 def prev_weekday(d: date) -> date:
     p = d - timedelta(days=1)
     while p.weekday() >= 5:
@@ -350,8 +360,9 @@ class RunInput:
         w = self.warnings
         if a == r:
             w.append(f"run_date equals asof_date ({a}); run_date should be the next trading day")
-        elif r != next_weekday(a):
-            w.append(f"run_date {r} is not the next weekday after asof_date {a} (holiday? stale data?)")
+        elif r != next_trading_day(a):
+            w.append(f"run_date {r} is not the next trading day after asof_date {a} "
+                     f"(expected {next_trading_day(a)}; unscheduled closure or stale data?)")
         if self.run_type == "quarterly" and not self.is_quarter_end:
             w.append(f"run_type is quarterly but asof_date {a} is not a quarter-end data date")
         n = getattr(cfg, "glide_total_steps", 10)

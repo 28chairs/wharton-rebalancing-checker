@@ -1,3 +1,4 @@
+import pytest
 import datetime as dt
 from dataclasses import replace
 
@@ -32,14 +33,25 @@ def test_not_fired_small_total(cfg):
     assert o.result.status == "not_fired"
 
 
-def test_exact_1_5pct_is_inclusive(cfg):
-    # "total shortfall of at least 1.5%" -> exactly 1.5% fires
-    o = evaluate_t2(mom([-0.005, -0.005, -0.005]), OFF, cfg, D)
-    assert o.result.status == "fired"
+def test_exact_1_5pct_is_strict_like_engine_py(cfg):
+    # backtest/engine.py line 40: fires only when cum < -delta, so exactly -1.5% does NOT fire
+    assert cfg.t2.shortfall_inclusive is False
     o = evaluate_t2(MomentumInputs([0.0, 0.0, 0.0], [0.005, 0.005, 0.005]), OFF, cfg, D)
-    assert o.result.status == "fired"
-    o = evaluate_t2(mom([-0.005, -0.005, -0.00499]), OFF, cfg, D)
     assert o.result.status == "not_fired"
+    assert evaluate_t2(mom([-0.005, -0.005, -0.005]), OFF, cfg, D).result.status == "not_fired"
+    assert evaluate_t2(mom([-0.005, -0.005, -0.00501]), OFF, cfg, D).result.status == "fired"
+
+
+def test_trails_is_strict(cfg):
+    # engine.py line 36: a month counts only if x < 0; a tie breaks the streak
+    assert evaluate_t2(mom([-0.03, 0.0, -0.03]), OFF, cfg, D).result.status == "not_fired"
+
+
+def test_shortfall_is_plain_sum(cfg):
+    # engine.py line 39: cum = np.nansum(X[i-k+1:i+1]) (sum of monthly differences, not compounded)
+    o = evaluate_t2(mom([-0.004, -0.006, -0.0055]), OFF, cfg, D)
+    assert o.result.values["total_difference"] == pytest.approx(-0.0155)
+    assert o.result.status == "fired"
 
 
 def test_uses_last_three_months(cfg):

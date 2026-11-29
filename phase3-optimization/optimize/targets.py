@@ -153,6 +153,8 @@ def build_targets(states: TriggerStates, cfg: dict | None = None) -> TargetResul
     for name, r in (states.t3 or {}).items():
         if name not in SLEEVE_NAMES:
             raise ValueError(f"T3 name {name!r} is not a growth-sleeve name")
+        if r.rereview:
+            notes.append(f"T3 {name}: failed tests changed after the review; a person should look again")
         if r.fails >= cfg["t3_min_fails"]:
             if r.confirmed:
                 if r.cut_fraction is not None:

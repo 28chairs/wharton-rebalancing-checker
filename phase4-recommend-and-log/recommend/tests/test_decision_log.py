@@ -19,7 +19,9 @@ def test_record_has_prd_log_fields(log, load):
     for k in ("run_date", "data_timestamp", "triggers", "trades", "approval", "executed"):
         assert k in e
     assert {t["id"]: t["status"] for t in e["triggers"]}["T2"] == "fired"
-    assert e["triggers"][0]["observed"]["drawdown"] == 0.041
+    assert e["triggers"][0]["observed"]["t1_sp500_dd"] == 0.041
+    assert e["asof_date"] == "2030-12-31" and e["run_date"] == "2031-01-02"
+    assert e["settings"] == {"min_trade_usd": 100.0, "sweep_to": "SGOV", "fractional": False}
     assert all(t["reason"] for t in e["trades"])
     assert e["approval"]["status"] == "pending" and e["executed"] is False
 
@@ -144,7 +146,7 @@ def test_csv_exports(log, load, tmp_path):
     ra, rb = runs
     assert ra["approval_status"] == "approved" and ra["approver"] == "Laura Gao" and ra["executed"] == "True"
     assert rb["approval_status"] == "pending" and rb["executed"] == "False"
-    assert ra["T2_status"] == "fired" and json.loads(ra["T1_values"])["drawdown"] == 0.041
+    assert ra["T2_status"] == "fired" and json.loads(ra["T1_values"])["t1_sp500_dd"] == 0.041
     assert re.search(r"SELL \d+ SPMO", ra["trades"]) and "T2:" in ra["reasons"]
 
     trades = list(csv.DictReader(open(log.export_csv(tmp_path / "trades.csv", "trades"))))

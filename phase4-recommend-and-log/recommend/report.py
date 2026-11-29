@@ -64,7 +64,7 @@ def render_text(run: RunInput, plan: TradePlan) -> str:
     if not plan.trades:
         lines.append(plan.no_trade_reason or "No trades: holdings already at target after share rounding.")
     if plan.transfer_to_section_a:
-        lines.append(f"(To-weights are of the post-transfer Section B value {_money(plan.investable_value)})")
+        lines.append(f"(Weights are % of the post-transfer Section B value {_money(plan.investable_value)})")
     lines.append(f"Residual cash: {_money(plan.residual_cash)} ({plan.residual_cash_weight * PP:.2f}%)")
     lines.append(not_fired_line(run))
     return "\n".join(lines)

@@ -31,13 +31,24 @@ def test_prd_values_loaded(cfg):
     assert cfg.resolver.priority == ("T5", "T6", "T1", "T4", "T2", "T3")
 
 
-def test_open_questions_are_marked_todo():
+def test_decisions_recorded_no_open_todos():
     text = DEFAULT_CONFIG_PATH.read_text()
-    for key in ("allow_same_month_redeploy", "allow_deescalation", "shortfall_aggregation",
-                "cut_fraction_all_three_fail", "equity_adjustment_mode",
-                "max_input_age_days"):
+    assert "TODO" not in text
+    for key in ("allow_same_month_redeploy", "allow_deescalation", "shortfall_inclusive", "shortfall_aggregation",
+                "cut_fraction_all_three_fail", "manual_clear_only_at_quarter_end", "rel_multiple_rise_12m",
+                "prices_max_trading_days", "step_convention"):
         idx = text.index(key + " =")
-        assert "TODO(open-question)" in text[max(0, idx - 900):idx], key
+        assert "DECISION" in text[max(0, idx - 900):idx], key
+    for cite in ("line 56", "lines 64-67", "line 57", "line 83", "line 40", "line 39", "line 36", "line 49"):
+        assert cite in text, cite
+    assert "OPEN (Phase 3 decision" in text      # equity_adjustment_mode is Phase 3's call
+
+
+def test_engine_py_matching_values(cfg):
+    assert cfg.t1.allow_same_month_redeploy is True and cfg.t1.allow_deescalation is False
+    assert cfg.t2.shortfall_inclusive is False and cfg.t2.shortfall_aggregation == "sum"
+    st = cfg.staleness
+    assert (st.prices_max_trading_days, st.fundamentals_max_days_after_filing, st.french_max_months_behind) == (5, 120, 2)
 
 
 def test_no_threshold_literals_in_rules():

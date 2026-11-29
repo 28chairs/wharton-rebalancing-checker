@@ -6,7 +6,7 @@ from trigger_engine.state import T1State, T2State, T4State
 
 LOUD = dict(market=MarketInputs(80.0, 100.0, 95.0, None, 0.20),
             momentum=MomentumInputs([0.0] * 3, [0.02] * 3),
-            fundamentals={"NWSA": FundamentalsInput(0.5, 1.0, 0.1, 0.2, 2.0, 1.0)},
+            fundamentals={"NWSA": FundamentalsInput(0.5, 1.0, 0.1, 0.2, 2.0, 1.0, filing_date=dt.date(2033, 1, 10))},
             tech=TechValuationInputs(3.0, t4_relpb_d12=0.5),
             holdings=HoldingsInputs({"SGOV": 1.0}, 100000.0))
 

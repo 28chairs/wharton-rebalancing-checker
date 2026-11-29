@@ -114,7 +114,35 @@ def test_engine_result_dict_as_of_is_asof_date():
     st = states_from_engine(res)
     assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 1)
     with pytest.raises(ValueError):
-        states_from_engine(res, date(2030, 11, 30))     # explicit asof disagrees with Phase 2
+        states_from_engine(res, asof_date=date(2030, 11, 30))     # explicit asof disagrees with Phase 2
+
+
+STATE_V2 = {**STATE, "asof_date": "2030-12-31", "run_date": "2031-01-02"}
+
+
+def test_engine_state_dates_read_from_state():
+    st = states_from_engine(STATE_V2)
+    assert (st.asof_date, st.run_date) == (date(2030, 12, 31), date(2031, 1, 2))
+    res = {"asof_date": "2030-12-31", "run_date": "2031-01-02", "as_of": "2030-12-31", "state": STATE_V2}
+    st = states_from_engine(res)
+    assert (st.asof_date, st.run_date) == (date(2030, 12, 31), date(2031, 1, 2))
+    with pytest.raises(ValueError):
+        states_from_engine(STATE_V2, run_date=date(2031, 1, 3))   # disagrees with Phase 2
+
+
+def test_engine_state_jan_2033():
+    st = states_from_engine({**STATE, "asof_date": "2032-12-31", "run_date": "2033-01-03", "t2": {"active": False}})
+    assert build_targets(st).sleeves == A({"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35})
+
+
+def test_states_from_engine_as_of_is_deprecated_fallback():
+    with pytest.warns(DeprecationWarning):
+        st = states_from_engine({**STATE, "last_as_of": None}, date(2030, 12, 31))
+    assert st.asof_date == date(2030, 12, 31) and st.trade_date == date(2031, 1, 1)
+    with pytest.warns(DeprecationWarning):                        # agrees with the state: fine
+        assert states_from_engine(STATE_V2, date(2030, 12, 31)).run_date == date(2031, 1, 2)
+    with pytest.warns(DeprecationWarning), pytest.raises(ValueError):
+        states_from_engine(STATE_V2, date(2030, 11, 30))
 
 
 def test_phase4_dates_in_notes():

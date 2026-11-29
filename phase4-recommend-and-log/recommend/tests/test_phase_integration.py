@@ -19,7 +19,7 @@ def test_t1_released_redeploys_with_reason(load):
     plan = build_trade_plan(run)
     sgov = next(t for t in plan.trades if t.ticker == "SGOV")
     assert sgov.side == "SELL" and sgov.to_weight == pytest.approx(0.05)
-    assert all(t.drivers == ["T1"] for t in plan.trades)
+    assert all(t.drivers == ["T1"] for t in plan.trades if t.kind == "rebalance")
     assert sgov.reason.startswith("T1 released (S&P -6.2% from 52-wk high, above 10-mo MA; redeploy")
 
 
@@ -89,19 +89,39 @@ def test_real_phase2_and_phase3_end_to_end(log):
     as_of = dt.date(2031, 3, 31)
     inp = CheckerInputs(
         as_of=as_of,
-        market=MarketInputs(4500.0, 5000.0, 4800.0, as_of),
+        market=MarketInputs(t1_sp500_close=4500.0, sp500_52w_high=5000.0, t1_sma10=4800.0, asof_date=as_of),
         momentum=MomentumInputs([0.01, -0.02, 0.0], [0.02, 0.0, 0.01], ["2031-01", "2031-02", "2031-03"]),
-        tech=TechValuationInputs(1.1, 1.5, 1.4, as_of),
+        tech=TechValuationInputs(t4_relpb_z=1.1, rel_pb=1.5, rel_pb_12m_ago=1.4, asof_date=as_of),
         holdings=HoldingsInputs(dollars, 380000.0, as_of))
     eng = evaluate(inp)
-    tr = build_targets(states_from_engine(eng.state, as_of))
+    tr = build_targets(states_from_engine(eng))
     run = build_run_input(eng, holdings_from_values(dollars, prices), to_phase4_targets(tr),
                           data_timestamp=f"{as_of}T16:00:00-04:00", section_a_value=380000.0)
+    # dates come from the engine's own asof_date / run_date fields
+    assert run.asof_date == as_of and run.run_date == eng.run_date and run.run_date > as_of
+    assert run.run_type == "quarterly" and run.is_quarter_end
+    assert not [w for w in run.warnings if "glide" in w or "run_date" in w], run.warnings
     plan = build_trade_plan(run)
     assert plan.trades and plan.residual_cash >= 0
     fired = {t.id for t in run.driving}
     assert {"T1", "T2"} <= fired
-    sgov = next(t for t in plan.trades if t.ticker == "SGOV")
+    sgov = next(t for t in plan.trades if t.ticker == "SGOV" and t.kind == "rebalance")
     assert sgov.side == "BUY" and "T1" in sgov.drivers
     rid = log.record_run(run, plan)
     assert log.status(rid).approval_status == "pending"
+
+
+def test_engine_dates_are_read_not_derived():
+    eng = {"output_version": 2, "asof_date": "2030-12-31", "run_date": "2031-01-02", "as_of": "2030-12-31",
+           "rebalance_due": True, "rebalance_reasons": ["quarter-end rebalance"], "signals": {}}
+    t = triggers_from_engine(eng)
+    assert t["asof_date"] == "2030-12-31" and t["run_date"] == "2031-01-02"
+
+
+def test_build_run_input_infers_missing_run_date(raw):
+    d = raw("quarterly_t6_t2")
+    eng = {"as_of": "2030-12-31", "rebalance_due": True, "rebalance_reasons": ["quarter-end rebalance"],
+           "signals": {t["trigger"]: t for t in d["triggers"]}}
+    run = build_run_input(eng, d["holdings"], d["targets"], data_timestamp=d["data_timestamp"])
+    assert run.asof_date == dt.date(2030, 12, 31) and run.run_date == dt.date(2031, 1, 2)
+    assert any("run_date not provided upstream" in w for w in run.warnings)

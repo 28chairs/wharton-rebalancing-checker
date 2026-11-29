@@ -1,5 +1,6 @@
 {
-  "run_date": "2031-02-28",
+  "asof_date": "2031-02-28",
+  "run_date": "2031-03-03",
   "data_timestamp": "2031-02-28T16:00:00-05:00",
   "run_type": "monthly",
   "holdings": {
@@ -71,8 +72,8 @@
       "state_changed": false,
       "reason": "T1 not fired",
       "values": {
-        "drawdown": 0.03,
-        "above_ma10": true,
+        "t1_sp500_dd": 0.03,
+        "above_sma10": true,
         "stage_after": "normal"
       }
     },
@@ -102,8 +103,9 @@
       "state_changed": false,
       "reason": "T4 not fired",
       "values": {
-        "zscore": 1.25,
-        "rise_12m": 0.07
+        "t4_relpb_z": 1.25,
+        "t4_relpb_d12": 0.067659,
+        "rise_12m_pct": 0.07
       }
     },
     {
@@ -122,7 +124,8 @@
       "reason": "T6 active",
       "values": {
         "step": 2,
-        "steps": 10
+        "steps": 10,
+        "step_label": "2 of 10"
       }
     }
   ],

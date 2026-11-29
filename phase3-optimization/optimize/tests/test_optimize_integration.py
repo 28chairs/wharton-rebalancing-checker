@@ -57,7 +57,7 @@ ENGINE = {"version": 1, "last_as_of": "2031-01-31",
 
 
 def test_states_from_engine_dict():
-    st = states_from_engine(ENGINE, date(2031, 1, 31))
+    st = states_from_engine(ENGINE)
     assert st.t1_tier == 2 and st.t2_active and not st.t4_active
     assert set(st.t3) == {"NWSA", "SHOP"} and st.t3["NWSA"].confirmed and not st.t3["SHOP"].confirmed
     r = build_targets(st)
@@ -69,7 +69,7 @@ def test_states_from_engine_dict():
 def test_states_from_engine_bad_stage():
     e = copy.deepcopy(ENGINE); e["t1"]["stage"] = "panic"
     with pytest.raises(ValueError):
-        states_from_engine(e, date(2031, 1, 31))
+        states_from_engine(e)
 
 
 def test_states_from_real_engine_state_class():
@@ -78,8 +78,14 @@ def test_states_from_real_engine_state_class():
     except Exception as exc:  # Phase 2 still in progress
         pytest.skip(f"trigger_engine.state not importable: {exc}")
     es = mod.EngineState.from_dict(ENGINE)
-    st = states_from_engine(es, date(2031, 1, 31))
+    st = states_from_engine(es)
     assert st.t1_tier == 2 and st.t3["NWSA"].confirmed
+    assert st.asof_date == date(2031, 1, 31)
+    if "run_date" in getattr(mod.EngineState, "__dataclass_fields__", {}):
+        es2 = mod.EngineState(asof_date="2030-12-31", last_as_of="2030-12-31", run_date="2031-01-02")
+        st2 = states_from_engine(es2)
+        assert (st2.asof_date, st2.run_date) == (date(2030, 12, 31), date(2031, 1, 2))
+        assert build_targets(st2).sleeves["SGOV"] == A(0.11)          # step 2/10
 
 
 # ------------------------------------------------------------------ Phase 4 adapter
@@ -177,3 +183,19 @@ def test_phase4_contract_accepts_our_jan2033_transfer():
     d["targets"] = to_phase4_targets(r, plan)
     run = c.RunInput.from_dict(d)
     assert run.targets.transfer_to_section_a == A(plan["transfer"])
+
+
+def test_states_from_engine_t3_action_and_rereview():
+    e = copy.deepcopy(ENGINE)
+    e["t3"]["cuts"] = {
+        "NWSA": {"fired_on": "2030-09-30", "failed_tests": ["eps", "roe"], "review": "confirmed", "action": "halve"},
+        "SHOP": {"fired_on": "2030-09-30", "failed_tests": ["eps", "roe", "debt_ebitda"], "review": "confirmed",
+                 "action": "exit", "rereview": True}}
+    st = states_from_engine(e)
+    assert st.t3["NWSA"].cut_fraction is None and st.t3["SHOP"].cut_fraction == 1.0
+    r = build_targets(TriggerStates(run_date=date(2029, 6, 30), t3=st.t3))
+    assert r.weights["NWSA"] == A(0.0075) and r.weights["SHOP"] == A(0.0)
+    assert any("SHOP" in n and "look again" in n for n in r.notes) and r.checks["ok"]
+    e["t3"]["cuts"]["NWSA"]["action"] = "trim"
+    with pytest.raises(ValueError):
+        states_from_engine(e)

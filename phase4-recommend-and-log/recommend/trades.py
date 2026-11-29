@@ -19,7 +19,7 @@ class Trade:
     shares: float              # always positive
     price: float
     amount: float              # dollars, always positive
-    from_weight: float         # current weight of Section B (pre-transfer value)
+    from_weight: float         # current weight, as % of the investable (post-transfer) value
     to_weight: float           # target weight from Phase 3
     post_trade_weight: float   # weight actually reached after share rounding (and the sweep)
     current_shares: float
@@ -148,7 +148,8 @@ def build_trade_plan(run: RunInput, cfg: Phase4Config | None = None, *, min_trad
         d = round(target[tk] - current[tk], FRACTIONAL_DP)
         if d == 0:
             continue
-        cur_w = current[tk] * price[tk] / total if total else 0.0
+        # weights are % of the value the targets apply to (post-transfer value in a T5 run)
+        cur_w = current[tk] * price[tk] / investable if investable else 0.0
         tgt_w = w.get(tk, 0.0)
         reason, drivers = trade_reason(run, tk, cur_w, tgt_w)
         trades.append(Trade(

@@ -1,4 +1,5 @@
 {
+  "asof_date": "2030-12-31",
   "run_date": "2031-01-02",
   "data_timestamp": "2030-12-31T16:00:00-05:00",
   "run_type": "quarterly",
@@ -77,8 +78,8 @@
       "state_changed": false,
       "reason": "T1 not fired",
       "values": {
-        "drawdown": 0.041,
-        "above_ma10": true,
+        "t1_sp500_dd": 0.041,
+        "above_sma10": true,
         "stage_after": "normal"
       }
     },
@@ -116,8 +117,9 @@
       "state_changed": false,
       "reason": "T4 not fired",
       "values": {
-        "zscore": 1.2,
-        "rise_12m": 0.06
+        "t4_relpb_z": 1.2,
+        "t4_relpb_d12": 0.058269,
+        "rise_12m_pct": 0.06
       }
     },
     {
@@ -136,7 +138,8 @@
       "reason": "T6 fired",
       "values": {
         "step": 2,
-        "steps": 10
+        "steps": 10,
+        "step_label": "2 of 10"
       }
     }
   ],

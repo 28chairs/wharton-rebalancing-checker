@@ -16,6 +16,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, Dict, Mapping, Optional
 
 from .config import Config, _quarter_index
+from .trading_calendar import trading_days_after
 from .inputs import (FundamentalsInput, HoldingsInputs, MarketInputs, MomentumInputs,
                      TechValuationInputs)
 from .state import (T1_DEFENSIVE, T1_ESCALATED, T1_NORMAL, T1State, T2State, T3Cut,
@@ -93,15 +94,53 @@ def months_between(start_label: str, d: dt.date) -> int:
     return (d.year * 12 + d.month) - (y * 12 + m)
 
 
-def _stale(data_date: Optional[dt.date], as_of: dt.date, cfg: Config) -> Optional[str]:
-    """Return a reason string if the data is stale, else None."""
-    if data_date is None:
-        return None
+def _future(data_date: dt.date, as_of: dt.date) -> Optional[str]:
     if data_date > as_of:
         return f"data date {data_date} is after the as-of date {as_of}"
-    max_age = cfg.calendar.max_input_age_days
-    if max_age is not None and (as_of - data_date).days > max_age:
-        return f"data date {data_date} is more than {max_age} days before {as_of}"
+    return None
+
+
+def stale_prices(data_date: Optional[dt.date], as_of: dt.date, cfg: Config) -> Optional[str]:
+    """Prices/holdings: stale if more than N NYSE trading days before as_of."""
+    if data_date is None:
+        return None
+    f = _future(data_date, as_of)
+    if f:
+        return f
+    lim = cfg.staleness.prices_max_trading_days
+    age = trading_days_after(data_date, as_of)
+    if age > lim:
+        return f"price data dated {data_date} is {age} trading days before {as_of} (limit {lim})"
+    return None
+
+
+def stale_french(data_date: Optional[dt.date], as_of: dt.date, cfg: Config) -> Optional[str]:
+    """French (T4) data: stale if its month is more than N months before as_of's month."""
+    if data_date is None:
+        return None
+    f = _future(data_date, as_of)
+    if f:
+        return f
+    lim = cfg.staleness.french_max_months_behind
+    behind = (as_of.year * 12 + as_of.month) - (data_date.year * 12 + data_date.month)
+    if behind > lim:
+        return f"French data for {month_label(data_date)} is {behind} months behind {month_label(as_of)} (limit {lim})"
+    return None
+
+
+def stale_fundamentals(f: FundamentalsInput, as_of: dt.date, cfg: Config) -> Optional[str]:
+    """T3 per name: stale if more than N days after the period's filing date."""
+    st = cfg.staleness
+    ref, basis = f.filing_date, "filing date"
+    if ref is None:
+        if st.fundamentals_missing_filing_date == "skip" or f.period_end is None:
+            return "filing date missing, so freshness cannot be checked"
+        ref, basis = f.period_end, "period end (filing date not supplied)"
+    if ref > as_of:
+        return f"{basis} {ref} is after the as-of date {as_of}"
+    age = (as_of - ref).days
+    if age > st.fundamentals_max_days_after_filing:
+        return f"{age} days since {basis} {ref} (limit {st.fundamentals_max_days_after_filing})"
     return None
 
 
@@ -125,7 +164,7 @@ def evaluate_t1(market: Optional[MarketInputs], prior: T1State, cfg: Config, as_
     if market is None or market.t1_sp500_close is None or market.t1_sma10 is None or (
             market.t1_sp500_dd is None and market.sp500_52w_high is None):
         return _skip("T1", prior, prior.active, "S&P 500 close, drawdown/52-week high or 10-month MA missing")
-    st = _stale(market.asof_date, as_of, cfg)
+    st = stale_prices(market.asof_date, as_of, cfg)
     if st:
         return _skip("T1", prior, prior.active, st)
     close, ma = float(market.t1_sp500_close), float(market.t1_sma10)
@@ -303,23 +342,44 @@ def _t3_name_info(f: FundamentalsInput, cfg: Config) -> dict:
             **_t3_changes(f)}
 
 
-def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews: Mapping[str, bool],
+def _review(v) -> dict:
+    if isinstance(v, bool):
+        return {"decision": "confirm" if v else "reject", "action": "halve", "reviewer": None, "note": None}
+    d = dict(v)
+    dec = d.get("decision", "confirm")
+    if dec not in ("confirm", "reject", "clear"):
+        raise ValueError(f"unknown T3 review decision {dec!r}")
+    act = d.get("action", "halve")
+    if act not in ("halve", "exit"):
+        raise ValueError(f"unknown T3 review action {act!r}")
+    return {"decision": dec, "action": act, "reviewer": d.get("reviewer"), "note": d.get("note")}
+
+
+def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews: Mapping[str, Any],
                 prior: T3State, cfg: Config, as_of: dt.date,
                 quarterly: Optional[Mapping[str, FundamentalsInput]] = None) -> RuleOutcome:
     """T3 on ANNUAL fiscal-year figures (latest FY vs prior FY).
 
-    Interpretation decisions (coordinator, 2026-11-29):
+    Decisions (2026-11-29):
     - only annual figures can fire; quarterly YoY figures are logged as an early warning;
-    - negative/zero prior EPS => EPS test not evaluable; missing debt line => Debt/EBITDA not evaluable;
-    - a name fires only with >= min_failed_tests failures among the tests that CAN be evaluated;
-    - every not-evaluable test is logged with its cause.
+    - negative/zero prior EPS => EPS not evaluable; missing debt line => Debt/EBITDA not evaluable;
+    - a name fires only with >= min_failed_tests failures among the evaluable tests;
+    - every not-evaluable test is logged with its cause;
+    - a new signal is a pending_review "halve" (also when all 3 fail). The reviewer confirms
+      (halve, or exit when all 3 failed), rejects (one-time item), and the choice is logged;
+    - no automatic restore: a cut stays until a person clears it at a quarterly rebalance;
+    - stale fundamentals (config [staleness]) skip that name and are logged.
+    Phase 2 records state only; Phase 3 sizes the cut.
     """
     c = cfg.t3
     sleeve = set(cfg.portfolio.sleeve_names)
     cuts = dict(prior.cuts)
+    cleared = dict(prior.cleared)
     per_name: Dict[str, dict] = {}
-    notes, not_evaluable_log, early = [], [], {}
-    newly_fired, released = [], []
+    notes, not_evaluable_log, stale_log, early = [], [], [], {}
+    newly_fired, held_below, cleared_now = [], [], []
+    iso = as_of.isoformat()
+    quarter_end = is_quarter_end(as_of, cfg)
 
     for name, f in sorted((fundamentals or {}).items()):
         if name not in sleeve:
@@ -329,22 +389,33 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
             notes.append(f"{name} {f.basis} figures passed as annual input; treated as early warning only")
             quarterly = {**(quarterly or {}), name: f}
             continue
+        st = stale_fundamentals(f, as_of, cfg)
+        if st:
+            stale_log.append(f"{name}: {st}")
+            per_name[name] = {"outcome": "skipped_stale", "why": st}
+            continue
         info = _t3_name_info(f, cfg)
         not_evaluable_log += [f"{name} {x['test']}: {x['why']}" for x in info["not_evaluable"]]
         fails = tuple(k for k, v in info["tests"].items() if v is True)
+        old = cuts.get(name)
         if len(fails) >= c.min_failed_tests:
-            old = cuts.get(name)
-            same = old is not None and tuple(old.failed_tests) == fails
-            cuts[name] = T3Cut(fired_on=old.fired_on if same else as_of.isoformat(), failed_tests=fails,
-                               review=old.review if same else "pending")
-            if not same:
+            if old is None:
+                cuts[name] = T3Cut(fired_on=iso, failed_tests=fails, review="pending", action="halve",
+                                   review_log=({"date": iso, "event": "fired", "failed_tests": list(fails)},))
                 newly_fired.append(name)
-            info["outcome"] = "fired"
+                info["outcome"] = "fired"
+            elif tuple(old.failed_tests) != fails:
+                cuts[name] = replace(old, failed_tests=fails, rereview=old.review != "pending",
+                                     review_log=old.review_log + ({"date": iso, "event": "failed_tests_changed",
+                                                                   "from": list(old.failed_tests), "to": list(fails)},))
+                info["outcome"] = "fired_tests_changed"
+            else:
+                info["outcome"] = "fired_unchanged"
         else:
-            if name in cuts:
-                del cuts[name]
-                released.append(name)
-            info["outcome"] = "not_fired"
+            info["outcome"] = "below_threshold"
+            if old is not None:
+                held_below.append(name)
+                info["outcome"] = "below_threshold_cut_held"
         per_name[name] = info
 
     for name, f in sorted((quarterly or {}).items()):
@@ -354,51 +425,92 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
         q["meets_threshold"] = q["failed"] >= c.min_failed_tests
         early[name] = q
 
-    for name, ok in sorted(reviews.items()):
-        if name in cuts:
-            cuts[name] = replace(cuts[name], review="confirmed" if ok else "rejected")
-        else:
+    for name, raw in sorted(reviews.items()):
+        rv = _review(raw)
+        entry = {"date": iso, "event": "review", **rv}
+        if name not in cuts:
             notes.append(f"review for {name} ignored (no open T3 signal)")
+            continue
+        cut = cuts[name]
+        if rv["decision"] == "clear":
+            if c.manual_clear_only_at_quarter_end and not quarter_end:
+                notes.append(f"clear for {name} ignored: clears are applied only at a quarterly rebalance "
+                             f"(quarter-end run); {as_of} is not one")
+                cuts[name] = replace(cut, review_log=cut.review_log + ({**entry, "event": "clear_ignored_not_quarter_end"},))
+                continue
+            cleared[name] = {"cleared_on": iso, "reviewer": rv["reviewer"], "note": rv["note"],
+                             "failed_tests": list(cut.failed_tests),
+                             "review_log": [dict(e) for e in cut.review_log] + [{**entry, "event": "cleared"}]}
+            del cuts[name]
+            cleared_now.append(name)
+            continue
+        if rv["decision"] == "reject":
+            cuts[name] = replace(cut, review="rejected", rereview=False, review_log=cut.review_log + (entry,))
+            continue
+        action = rv["action"]
+        if action == "exit" and not (len(cut.failed_tests) == 3 and c.allow_reviewer_exit_when_all_three_fail):
+            notes.append(f"exit for {name} not allowed (only when all 3 tests fail); recorded as halve")
+            entry = {**entry, "action": "halve", "requested_action": "exit"}
+            action = "halve"
+        cuts[name] = replace(cut, review="confirmed", action=action, rereview=False, review_log=cut.review_log + (entry,))
 
-    new_state = T3State(cuts=cuts)
-    before = prior.active_cuts(c.require_human_confirmation)
-    after = new_state.active_cuts(c.require_human_confirmation)
-    state_changed = set(before) != set(after)
+    new_state = T3State(cuts=cuts, cleared=cleared)
+    req = c.require_human_confirmation
+    before = {n: x.action for n, x in prior.active_cuts(req).items()}
+    after_cuts = new_state.active_cuts(req)
+    after = {n: x.action for n, x in after_cuts.items()}
+    state_changed = before != after
     pending = sorted(n for n, x in cuts.items() if x.review == "pending")
     warn = sorted(n for n, q in early.items() if q["meets_threshold"])
-    values = {"names": per_name, "active_cuts": sorted(after), "pending_review": pending,
+    values = {"names": per_name,
+              "cuts": {n: {"review": x.review, "action": x.action, "failed_tests": list(x.failed_tests),
+                           "all_three_failed": len(x.failed_tests) == 3,
+                           "exit_allowed": len(x.failed_tests) == 3 and c.allow_reviewer_exit_when_all_three_fail,
+                           "rereview": x.rereview, "fired_on": x.fired_on} for n, x in sorted(cuts.items())},
+              "active_cuts": sorted(after), "pending_review": pending,
               "rejected": sorted(n for n, x in cuts.items() if x.review == "rejected"),
-              "not_evaluable": not_evaluable_log, "early_warning_quarterly": early,
-              "early_warning_names": warn, "notes": notes}
+              "cleared_this_run": cleared_now, "held_below_threshold": held_below,
+              "not_evaluable": not_evaluable_log, "stale": stale_log,
+              "early_warning_quarterly": early, "early_warning_names": warn, "notes": notes}
 
     def describe(n):
         x = cuts[n]
-        return f"{n} failed {len(x.failed_tests)} of 3 ({', '.join(x.failed_tests)})"
+        extra = " (all 3 failed: reviewer may choose exit)" if len(x.failed_tests) == 3 else ""
+        return f"{n} failed {len(x.failed_tests)} of 3 ({', '.join(x.failed_tests)}){extra}"
 
     parts = []
     if newly_fired:
         parts.append("newly flagged on annual figures: " + "; ".join(describe(n) for n in newly_fired))
     if after:
-        parts.append("confirmed T3 names (cut applied by Phase 3): " + ", ".join(sorted(after)))
+        parts.append("confirmed (Phase 3 sizes the cut): " + ", ".join(f"{n} {a}" for n, a in sorted(after.items())))
     if pending:
-        parts.append("awaiting a person's confirmation that no one-time item caused the failure: " + ", ".join(pending))
-    if released:
-        parts.append(f"restored (fewer than {c.min_failed_tests} evaluable tests fail): " + ", ".join(released))
+        parts.append("pending review, proposed halve; a person confirms no one-time item caused the failure: "
+                     + ", ".join(pending))
+    if held_below:
+        parts.append("below threshold now but still cut until a person clears it at a quarterly rebalance: "
+                     + ", ".join(held_below))
+    if cleared_now:
+        parts.append("cleared by a person at this quarterly rebalance: " + ", ".join(cleared_now))
     if not_evaluable_log:
         parts.append("not evaluable: " + "; ".join(not_evaluable_log))
+    if stale_log:
+        parts.append("skipped as stale: " + "; ".join(stale_log))
     if warn:
         parts.append("quarterly YoY early warning (does not fire): " + ", ".join(warn))
 
+    evaluated = [n for n, i in per_name.items() if i.get("outcome") != "skipped_stale"]
     if not per_name and not reviews:
         status = ACTIVE if after else (PENDING_REVIEW if pending else NOT_SCHEDULED)
+    elif per_name and not evaluated and not reviews:
+        status = ACTIVE if after else SKIPPED
+    elif after and state_changed and not cleared_now:
+        status = FIRED
+    elif cleared_now and not after and state_changed:
+        status = RELEASED
     elif pending and not after:
         status = PENDING_REVIEW
-    elif after and state_changed:
-        status = FIRED
     elif after:
         status = ACTIVE
-    elif released:
-        status = RELEASED
     else:
         status = NOT_FIRED
     if status == NOT_SCHEDULED:
@@ -420,7 +532,7 @@ def evaluate_t4(tech: Optional[TechValuationInputs], prior: T4State, cfg: Config
         return gate
     if tech is None or tech.t4_relpb_z is None:
         return _skip("T4", prior, prior.active, "tech relative price-to-book z-score (t4_relpb_z) missing")
-    st = _stale(tech.asof_date, as_of, cfg)
+    st = stale_french(tech.asof_date, as_of, cfg)
     if st:
         return _skip("T4", prior, prior.active, st)
     z = float(tech.t4_relpb_z)
@@ -478,7 +590,7 @@ def evaluate_t5(holdings: Optional[HoldingsInputs], cfg: Config, as_of: dt.date)
                                          f"{min(c.watch_years)} to {c.action_year}.", {}), None)
     if holdings is None or holdings.section_a_total is None:
         return _skip("T5", None, False, "Section A total value missing")
-    st = _stale(holdings.asof_date, as_of, cfg)
+    st = stale_prices(holdings.asof_date, as_of, cfg)
     if st:
         return _skip("T5", None, False, st)
     A = float(holdings.section_a_total)
