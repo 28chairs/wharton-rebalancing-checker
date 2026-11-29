@@ -117,14 +117,6 @@ def _monthly_gate(trigger: str, prior, active: bool, as_of: dt.date, cfg: Config
 
 
 # ---- T1: market correction -------------------------------------------------
-def t1_sgov_level(stage: str, cfg: Config) -> float:
-    if stage == T1_DEFENSIVE:
-        return cfg.t1.sgov_defensive
-    if stage == T1_ESCALATED:
-        return cfg.t1.sgov_escalation
-    return 0.0
-
-
 def evaluate_t1(market: Optional[MarketInputs], prior: T1State, cfg: Config, as_of: dt.date) -> RuleOutcome:
     c, tol = cfg.t1, cfg.float_tolerance
     gate = _monthly_gate("T1", prior, prior.active, as_of, cfg)
@@ -169,24 +161,22 @@ def evaluate_t1(market: Optional[MarketInputs], prior: T1State, cfg: Config, as_
     # Redeploy check
     if stage != T1_NORMAL and above_ma and (not entered_now or c.allow_same_month_redeploy):
         new = T1State()
-        values.update(stage_after=T1_NORMAL, sgov_level=None)
+        values.update(stage_after=T1_NORMAL)
         if entered_now:
             reason = (f"T1 not fired: {desc}. The drawdown reached the "
                       f"{_pct(c.drawdown_defensive, 0)} threshold, but the close is also above the "
                       f"10-month MA, so the redeploy condition holds in the same month.")
             return RuleOutcome(TriggerResult("T1", NOT_FIRED, False, False, reason, values), new)
         reason = (f"T1 redeploy: {desc}. First month-end close above the 10-month MA since the "
-                  f"defensive stage began on {prior.entered}; SGOV returns to its target weight and "
-                  f"equities are bought back at target weights.")
+                  f"defensive stage began on {prior.entered}; T1 returns to normal (redeploy).")
         return RuleOutcome(TriggerResult("T1", RELEASED, False, True, reason, values), new)
 
-    level = t1_sgov_level(stage, cfg)
-    values.update(stage_after=stage, sgov_level=level if stage != T1_NORMAL else None)
+    values.update(stage_after=stage)
     if stage == prior.stage:
         if stage == T1_NORMAL:
             reason = f"T1 not fired: {desc}; below the {_pct(c.drawdown_defensive, 0)} threshold."
             return RuleOutcome(TriggerResult("T1", NOT_FIRED, False, False, reason, values), prior)
-        reason = (f"T1 active ({stage}, SGOV {_pct(level, 0)} since {prior.since}): {desc}; "
+        reason = (f"T1 active ({stage} stage since {prior.since}): {desc}; "
                   f"waiting for a month-end close above the 10-month MA.")
         return RuleOutcome(TriggerResult("T1", ACTIVE, True, False, reason, values), prior)
 
@@ -194,13 +184,13 @@ def evaluate_t1(market: Optional[MarketInputs], prior: T1State, cfg: Config, as_
     new = T1State(stage=stage, since=iso, entered=prior.entered if prior.active else iso)
     if stage == T1_ESCALATED and prior.stage != T1_ESCALATED:
         reason = (f"T1 escalation: {desc}; drawdown is at or beyond {_pct(c.drawdown_escalation, 0)}, "
-                  f"so SGOV rises to {_pct(level, 0)} of Section B, funded pro-rata from SPMO, QUAL and the growth sleeve.")
+                  f"so T1 moves to the escalated stage.")
     elif stage == T1_DEFENSIVE and prior.stage == T1_NORMAL:
         reason = (f"T1 defensive: {desc}; drawdown is at or beyond {_pct(c.drawdown_defensive, 0)}, "
-                  f"so SGOV rises to {_pct(level, 0)} of Section B, funded pro-rata from SPMO, QUAL and the growth sleeve.")
+                  f"so T1 enters the defensive stage.")
     else:
         reason = (f"T1 step-down: {desc}; drawdown is back under {_pct(c.drawdown_escalation, 0)}, "
-                  f"so SGOV returns to the {_pct(level, 0)} defensive level.")
+                  f"so T1 steps back to the defensive stage.")
     return RuleOutcome(TriggerResult("T1", FIRED, True, True, reason, values), new)
 
 
@@ -220,7 +210,7 @@ def evaluate_t2(momentum: Optional[MomentumInputs], prior: T2State, cfg: Config,
             return RuleOutcome(TriggerResult("T2", RELEASED, False, True, reason,
                                              {"months_elapsed": elapsed, "start_month": prior.start_month,
                                               "end_month": prior.end_month}), T2State())
-        reason = (f"T2 active: SPMO-to-QUAL shift of {c.shift_points * 100:.0f} points in month "
+        reason = (f"T2 active: hold month "
                   f"{elapsed + 1} of {c.hold_months} (began {prior.start_month}, ends {prior.end_month}).")
         return RuleOutcome(TriggerResult("T2", ACTIVE, True, False, reason,
                                          {"months_elapsed": elapsed, "start_month": prior.start_month,
@@ -259,7 +249,7 @@ def evaluate_t2(momentum: Optional[MomentumInputs], prior: T2State, cfg: Config,
         values.update(start_month=start, end_month=end)
         reason = (f"T2 fired: SPMO trailed the S&P 500 in {k} consecutive months ({diff_txt}), "
                   f"total {_pct(total, 2)}, meeting the {_pct(c.min_total_shortfall, 1)} shortfall threshold; "
-                  f"shift {c.shift_points * 100:.0f} points from SPMO to QUAL for {c.hold_months} months (ends {end}).")
+                  f"T2 hold starts for {c.hold_months} months (ends {end}).")
         return RuleOutcome(TriggerResult("T2", FIRED, True, True, reason, values),
                            T2State(active=True, start_month=start, end_month=end))
     why = (f"SPMO trailed in {values['months_trailing']} of the last {k} months" if not trailed_all
@@ -343,11 +333,10 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
         not_evaluable_log += [f"{name} {x['test']}: {x['why']}" for x in info["not_evaluable"]]
         fails = tuple(k for k, v in info["tests"].items() if v is True)
         if len(fails) >= c.min_failed_tests:
-            frac = c.cut_fraction_all_three_fail if len(fails) == 3 else c.cut_fraction
             old = cuts.get(name)
             same = old is not None and tuple(old.failed_tests) == fails
             cuts[name] = T3Cut(fired_on=old.fired_on if same else as_of.isoformat(), failed_tests=fails,
-                               review=old.review if same else "pending", cut_fraction=frac)
+                               review=old.review if same else "pending")
             if not same:
                 newly_fired.append(name)
             info["outcome"] = "fired"
@@ -374,7 +363,7 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
     new_state = T3State(cuts=cuts)
     before = prior.active_cuts(c.require_human_confirmation)
     after = new_state.active_cuts(c.require_human_confirmation)
-    state_changed = ({n: x.cut_fraction for n, x in before.items()} != {n: x.cut_fraction for n, x in after.items()})
+    state_changed = set(before) != set(after)
     pending = sorted(n for n, x in cuts.items() if x.review == "pending")
     warn = sorted(n for n, q in early.items() if q["meets_threshold"])
     values = {"names": per_name, "active_cuts": sorted(after), "pending_review": pending,
@@ -390,7 +379,7 @@ def evaluate_t3(fundamentals: Optional[Mapping[str, FundamentalsInput]], reviews
     if newly_fired:
         parts.append("newly flagged on annual figures: " + "; ".join(describe(n) for n in newly_fired))
     if after:
-        parts.append(f"halving (proceeds to {c.destination}): " + ", ".join(sorted(after)))
+        parts.append("confirmed T3 names (cut applied by Phase 3): " + ", ".join(sorted(after)))
     if pending:
         parts.append("awaiting a person's confirmation that no one-time item caused the failure: " + ", ".join(pending))
     if released:
@@ -441,10 +430,10 @@ def evaluate_t4(tech: Optional[TechValuationInputs], prior: T4State, cfg: Config
     if prior.active:
         if _lt(z, c.z_restore, tol):
             reason = (f"T4 restore: tech relative P/B z-score {z:.2f} is below {c.z_restore}; "
-                      f"the growth sleeve returns to its target weight.")
+                      f"T4 trim stage ends (restore).")
             return RuleOutcome(TriggerResult("T4", RELEASED, False, True, reason, values), T4State())
         reason = (f"T4 active since {prior.since}: z-score {z:.2f} is not below {c.z_restore}; "
-                  f"growth sleeve stays trimmed.")
+                  f"T4 trim stage continues.")
         return RuleOutcome(TriggerResult("T4", ACTIVE, True, False, reason, values), prior)
 
     # 12-month change of the relative multiple, in LOGS (DATA_FORMATS.md t4_relpb_d12).
@@ -462,8 +451,7 @@ def evaluate_t4(tech: Optional[TechValuationInputs], prior: T4State, cfg: Config
     desc = (f"z-score {z:.2f} (needs > {c.z_entry}), 12-month change {_pct(math.exp(d12) - 1.0)} "
             f"(log {d12:.4f}; needs > {_pct(c.rel_multiple_rise_12m, 0)}, log {thresh:.4f})")
     if z_hit and r_hit:
-        reason = (f"T4 fired: tech relative price-to-book {desc}; trim the growth sleeve by "
-                  f"{_pct(c.trim_fraction, 0)} pro-rata across both slices into {c.destination}.")
+        reason = f"T4 fired: tech relative price-to-book {desc}; T4 trim stage starts."
         return RuleOutcome(TriggerResult("T4", FIRED, True, True, reason, values),
                            T4State(active=True, since=as_of.isoformat()))
     reason = f"T4 not fired: tech relative price-to-book {desc}."
@@ -555,17 +543,15 @@ def glide_progress(as_of: dt.date, cfg: Config):
 
 def evaluate_t6(cfg: Config, as_of: dt.date) -> RuleOutcome:
     started, step, steps = glide_progress(as_of, cfg)
-    e = cfg.t6.end_weights
-    end_txt = f"{e['SPMO']*100:.0f}/{e['QUAL']*100:.0f}/{e['GROWTH']*100:.0f}/{e['SGOV']*100:.0f}"
     values = {"step": step, "steps": steps, "step_label": f"{step} of {steps}", "fraction": round(step / steps, 6),
               "convention": cfg.t6.step_convention, "start": cfg.t6.start.isoformat(),
-              "end": cfg.t6.end.isoformat(), "end_mix": dict(e)}
+              "end": cfg.t6.end.isoformat()}
     if not started:
         return RuleOutcome(TriggerResult("T6", NOT_SCHEDULED, False, False,
                                          f"T6 not started: glide path begins {cfg.t6.start.isoformat()}.",
                                          values), None)
     new_step = is_quarter_end(as_of, cfg)
     values["quarter_end_run"] = new_step
-    reason = (f"T6: glide step {step} of {steps} toward {end_txt} (SPMO/QUAL/growth/SGOV), "
-              f"{step / steps:.1%} of the way from the Section 2 targets.")
+    reason = (f"T6: glide step {step} of {steps} of the glide path "
+              f"({cfg.t6.start.isoformat()} to {cfg.t6.end.isoformat()}); glide weights are built by Phase 3.")
     return RuleOutcome(TriggerResult("T6", FIRED if new_step else ACTIVE, True, new_step, reason, values), None)

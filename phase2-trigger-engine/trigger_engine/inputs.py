@@ -88,6 +88,7 @@ class HoldingsInputs:
 class CheckerInputs:
     as_of: dt.date                                          # calendar month-end of the data month
     month_complete: bool = True                             # False => no rule may fire (DATA_FORMATS.md)
+    run_date: Optional[dt.date] = None                      # checker run date; None => next NYSE trading day after as_of
     market: Optional[MarketInputs] = None                   # T1
     momentum: Optional[MomentumInputs] = None               # T2
     fundamentals: Optional[Mapping[str, FundamentalsInput]] = None  # T3: annual fiscal-year figures (fire)
@@ -127,8 +128,9 @@ class CheckerInputs:
                     for k, v in m.items()} if m else None
         m, mo, t, h = d.get("market"), d.get("momentum"), d.get("tech"), d.get("holdings")
         return cls(
-            as_of=_date(d["as_of"]),
+            as_of=_date(d.get("as_of") or d.get("asof_date")),
             month_complete=bool(d.get("month_complete", True)),
+            run_date=_date(d.get("run_date")),
             market=MarketInputs(g(m, "t1_sp500_close", "sp500_close"), g(m, "sp500_52w_high"),
                                 g(m, "t1_sma10", "sp500_ma10"), _date(g(m, "asof_date", "data_date")),
                                 g(m, "t1_sp500_dd")) if m else None,

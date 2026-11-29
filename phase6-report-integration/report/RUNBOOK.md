@@ -27,6 +27,13 @@ cd /workspace/wharton/backtest
 ```
 (These research scripts were not re-run or modified by Phase 6; check their runtime before relying on this.)
 
+## 1b. Refresh Phase 1 signals (feeds the latest T1/T2/T4 readings and the T2 hit rate)
+```
+cd /workspace/wharton/checker && /workspace/venv/bin/python -m checker.pipeline
+```
+This rewrites `checker/store/signals_monthly.csv`, `signals_latest.json` and `snapshots/latest/monthly.csv` (see `checker/DATA_FORMATS.md`).
+Use `--signals-dir DIR` / `--checker-monthly FILE` on the report command to point at a specific snapshot instead.
+
 ## 2. Produce fresh Phase 4 and Phase 5 output
 Have Phase 4 write `decision_log.csv` and Phase 5 write the files listed in `INPUT_SCHEMA.md`, e.g. to
 `/workspace/wharton/phase4_out/` and `/workspace/wharton/phase5_out/` (any folder name except dist/build/out/coverage/target).
@@ -39,12 +46,13 @@ cd /workspace/wharton/report
   --phase5 /workspace/wharton/phase5_out \
   --strict
 ```
-`--strict` stops with an error if any input would fall back to research data. A missing required
+`--strict` stops with an error if any input would fall back to research data. That includes the Phase 1 signals file. A missing required
 column stops with `[schema] ... missing required columns`.
 
 ## 4. Check before pasting into the report
 1. Console JSON: `metrics`, `timeseries`, `decision_log` should all say `phase5` / `phase4`;
    `consistency_all_match` must be `true` (time series reproduce the metrics table's headline 1996–now CAGR and max DD within 0.1 pt).
+1b. `exports/provenance.csv`: rows `signals`, `signals_latest`, `spmo_qual_monthly_returns` should say `phase1`, with today's timestamp.
 2. `grep -c "PENDING PHASE" summary/trigger_summary.md` → should be 0 for the final submission.
 3. Open `charts/*.png`, `summary/trigger_summary.html`, `summary/limits.html`, `exports/report_tables.xlsx`.
 4. `exports/provenance.csv` lists the exact file and timestamp behind every number: cite it in the appendix.

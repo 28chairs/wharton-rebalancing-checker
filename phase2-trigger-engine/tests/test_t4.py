@@ -45,10 +45,25 @@ def test_trim_persists_between(cfg):
     assert o.result.status == "active" and o.result.active
 
 
-def test_log_measure_option(cfg):
-    c = replace(cfg, t4=replace(cfg.t4, rise_measure="log"))
-    assert evaluate_t4(T(2.3, 1.25, 1.0), OFF, c, D).result.status == "not_fired"
-    assert evaluate_t4(T(2.3, 1.26, 1.0), OFF, c, D).result.status == "fired"
+def test_log_d12_input_threshold_from_config(cfg):
+    import math
+    th = math.log(1 + cfg.t4.rel_multiple_rise_12m)
+    assert round(th, 4) == 0.2231
+    # exact ln(1.25) does not fire ("more than"); just above does; backtest's 0.22 does not
+    assert evaluate_t4(T(2.3, t4_relpb_d12=th), OFF, cfg, D).result.status == "not_fired"
+    assert evaluate_t4(T(2.3, t4_relpb_d12=th + 1e-6), OFF, cfg, D).result.status == "fired"
+    assert evaluate_t4(T(2.3, t4_relpb_d12=0.22), OFF, cfg, D).result.status == "not_fired"
+    o = evaluate_t4(T(2.3, t4_relpb_d12=0.30), OFF, cfg, D)
+    assert o.result.values["d12_threshold_log"] == round(th, 6)
+
+
+def test_d12_input_preferred_over_levels(cfg):
+    assert evaluate_t4(T(2.3, 1.5, 1.0, t4_relpb_d12=0.10), OFF, cfg, D).result.status == "not_fired"
+
+
+def test_threshold_change_flows_to_log_compare(cfg):
+    c = replace(cfg, t4=replace(cfg.t4, rel_multiple_rise_12m=0.10))
+    assert evaluate_t4(T(2.3, t4_relpb_d12=0.12), OFF, c, D).result.status == "fired"
 
 
 def test_missing_skipped(cfg):

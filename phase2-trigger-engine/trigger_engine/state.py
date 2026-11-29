@@ -36,7 +36,9 @@ class T3Cut:
     fired_on: str                        # ISO date of the fundamentals run that fired
     failed_tests: tuple                  # e.g. ("eps", "roe")
     review: str = "pending"              # pending | confirmed | rejected
-    cut_fraction: float = 0.0            # fraction of the name's weight to cut, from config
+    # Kept only so older state dicts (and optimize/'s test fixture) still load. Phase 2
+    # no longer fills it (None): Phase 3 owns cut sizes (optimize.adapters treats None as "use config").
+    cut_fraction: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -57,7 +59,9 @@ class T4State:
 @dataclass(frozen=True)
 class EngineState:
     version: int = STATE_VERSION
-    last_as_of: Optional[str] = None
+    last_as_of: Optional[str] = None     # kept for compatibility; equals asof_date
+    asof_date: Optional[str] = None      # data date of the run that produced this state (e.g. 2030-12-31)
+    run_date: Optional[str] = None       # date the checker run happens (next trading day, e.g. 2031-01-02)
     t1: T1State = field(default_factory=T1State)
     t2: T2State = field(default_factory=T2State)
     t3: T3State = field(default_factory=T3State)
@@ -82,6 +86,7 @@ class EngineState:
         cuts = {n: T3Cut(**{**c, "failed_tests": tuple(c["failed_tests"])})
                 for n, c in d.get("t3", {}).get("cuts", {}).items()}
         return cls(version=d.get("version", STATE_VERSION), last_as_of=d.get("last_as_of"),
+                   asof_date=d.get("asof_date", d.get("last_as_of")), run_date=d.get("run_date"),
                    t1=t1, t2=T2State(**d.get("t2", {})), t3=T3State(cuts=cuts), t4=T4State(**d.get("t4", {})))
 
     @classmethod

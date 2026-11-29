@@ -1,12 +1,13 @@
 # Limits of the rebalancing checker evidence
 
-Generated 2026-11-29 12:07 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
+Generated 2026-11-29 12:09 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
 
 ## Data
 - **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
 - **The real 11-name basket was picked with hindsight**, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).
 - **Trigger 3 is untested:** only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags (NWSA, SHOP) have **not** had their causes reviewed.
 - **Trigger 4 uses price-to-book, not P/E** (no free P/E history). The stock-level P/E rule is a watch list only.
+- **Signals:** latest readings and the T2 hit rate come from Phase 1 signals (`1927-12`..`2026-10`, complete months only). Phase 1's T2 series starts 2015-11 (real SPMO vs SPY), so the T2 hit rate rests on 8 signal months, a much shorter sample than the 1965+ research proxy. Official T4 values lag ~1–2 months (French data); later months exist only as an XLK/SPY nowcast, which the checker does not act on. The research backtest engine itself still runs on the research signals, which match Phase 1 exactly over 1963-07..2026-09.
 - **Month-end blind spot:** signals use month-end closes. Per `trigger-market-research.md`, the 2025 tariff selloff (S&P −18.9% peak to trough, Feb 19–Apr 8, 2025) never closed a month 10% below its high, so T1 did not fire; fast crashes such as 1987 can be caught late or missed.
 
 ## Look-ahead and overfitting

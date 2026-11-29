@@ -24,8 +24,15 @@ def test_round_trip_json():
 
 
 def test_adapter_dict_shape_round_trips():
-    s = EngineState.from_dict(ENGINE)
-    assert s.to_dict() == ENGINE
+    s = EngineState.from_dict(ENGINE)          # old dicts without asof_date/run_date still load
+    d = s.to_dict()
+    assert {k: d[k] for k in ENGINE} == ENGINE
+    assert d["asof_date"] == "2031-01-31" and d["run_date"] is None
+
+
+def test_dates_round_trip():
+    s = EngineState(last_as_of="2030-12-31", asof_date="2030-12-31", run_date="2031-01-02")
+    assert EngineState.from_json(s.to_json()) == s
 
 
 def test_default_state():

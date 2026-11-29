@@ -9,8 +9,11 @@ states it is given and never infers them from market data.
 from __future__ import annotations
 
 from dataclasses import dataclass, field, asdict
+import warnings
 from datetime import date
 from typing import Optional, Sequence
+
+from .dates import resolve_trade_date, to_date
 
 
 @dataclass
@@ -31,7 +34,9 @@ class MVInputs:
 
 @dataclass
 class TriggerStates:
-    as_of: date
+    # Dates (see dates.py / README "Date convention"). Give asof_date, run_date, or both.
+    asof_date: Optional[date] = None     # data date (month-/quarter-end close), = Phase 2 EngineResult.as_of
+    run_date: Optional[date] = None      # next trading day, when trades are recommended (= Phase 4 run_date)
     # T1: 0 = not defensive / redeployed, 1 = tier 1 (DD>=10%), 2 = tier 2 (DD>=15%).
     # Phase 2 keeps the highest tier reached until the 10-month-MA redeploy (BT engine.py t1_maxdd).
     t1_tier: int = 0
@@ -42,18 +47,34 @@ class TriggerStates:
     t3: dict = field(default_factory=dict)      # name -> T3Name
     # T4: True while trimmed (fired z>2 & +25%; held until z<0.5).
     t4_active: bool = False
-    # T6: None -> derive from as_of (calendar rule). Phase 2 may pass an explicit step 0..N (N = glide_total_steps(), 10 by default).
+    # T6: None -> derive from the dates (calendar rule). Phase 2 may pass an explicit step 0..N (N = glide_total_steps(), 10 by default).
     t6_step: Optional[int] = None
     # Free-form trigger input values from Phase 2, echoed into the log untouched.
     inputs: dict = field(default_factory=dict)
+    # DEPRECATED alias with the OLD meaning: the trade date (what run_date means now).
+    as_of: Optional[date] = None
+
+    def __post_init__(self):
+        if self.as_of is not None:
+            warnings.warn("TriggerStates.as_of is deprecated: it means the trade date; pass run_date "
+                          "(and asof_date, the data date) instead", DeprecationWarning, stacklevel=3)
+            as_of = to_date(self.as_of)
+            if self.run_date is not None and to_date(self.run_date) != as_of:
+                raise ValueError(f"as_of {as_of} (deprecated alias of run_date) conflicts with run_date {self.run_date}")
+            self.run_date = as_of
+            self.as_of = None
+        self.asof_date = to_date(self.asof_date)
+        self.run_date = to_date(self.run_date)
+        resolve_trade_date(self.asof_date, self.run_date)  # validates now, not later
+
+    @property
+    def trade_date(self) -> date:
+        """run_date, or asof_date + 1 day when run_date is absent. Drives T6 and the T5 gate."""
+        return resolve_trade_date(self.asof_date, self.run_date)
 
     @classmethod
     def from_dict(cls, d: dict) -> "TriggerStates":
         d = dict(d)
-        as_of = d["as_of"]
-        if isinstance(as_of, str):
-            as_of = date.fromisoformat(as_of)
-        d["as_of"] = as_of
         d["t3"] = {k: (v if isinstance(v, T3Name) else T3Name(**v)) for k, v in (d.get("t3") or {}).items()}
         if d.get("t2_mv") is not None and not isinstance(d["t2_mv"], MVInputs):
             d["t2_mv"] = MVInputs(**d["t2_mv"])
@@ -73,7 +94,8 @@ class Step:
 
 @dataclass
 class TargetResult:
-    as_of: date
+    asof_date: Optional[date]  # data date (None if only a run_date was given)
+    run_date: date             # trade date used for T6 (run_date, or asof_date + 1 day)
     weights: dict              # name-level: SPMO, QUAL, SGOV + 11 sleeve names; sums to 1
     sleeves: dict              # SPMO, QUAL, GROWTH, SGOV
     steps: list
@@ -83,5 +105,11 @@ class TargetResult:
 
     def to_dict(self) -> dict:
         out = asdict(self)
-        out["as_of"] = self.as_of.isoformat()
+        out["asof_date"] = self.asof_date.isoformat() if self.asof_date else None
+        out["run_date"] = self.run_date.isoformat()
         return out
+
+    @property
+    def as_of(self) -> date:
+        """DEPRECATED: the trade date (old meaning). Use run_date."""
+        return self.run_date

@@ -17,6 +17,11 @@ import numpy as np, pandas as pd
 
 ROOT = "/workspace/wharton"
 RESEARCH = f"{ROOT}/backtest"
+# Phase 1 signals (checker/DATA_FORMATS.md v1.1). Research signals are only a fallback when these are missing.
+CHECKER_STORE = f"{ROOT}/checker/store"
+CHECKER_MONTHLY = f"{ROOT}/checker/snapshots/latest/monthly.csv"
+T4_D12_LOG_MIN = float(np.log(1.25))   # PRD "relative multiple up > 25% in 12 months" in LOG terms = 0.2231
+T4_Z_MIN = 2.0
 P4 = "[PENDING PHASE 4]"
 P5 = "[PENDING PHASE 5]"
 
@@ -263,6 +268,93 @@ def make_charts(ts, outdir, oos_start="2000-01"):
     return paths
 
 # --------------------------------------------------------------- main
+SIG_COLS = ["t1_sp500_close", "t1_sp500_dd", "t1_sma10", "t2_spmo_minus_spx_month", "t4_relpb_z", "t4_relpb_d12"]
+
+def load_signals(S, store_dir, monthly_csv):
+    """Phase 1 monthly signals (complete months only) + latest JSON + SPMO/QUAL monthly total returns.
+
+    Returns dict(src, sig, latest, fwd_src, mom_minus_qual). t4_relpb_d12 is a 12-month LOG change of the
+    relative multiple (exp(d12) - 1 is the percent change). Falls back to the research signals only if the
+    Phase 1 file is missing; the provenance log says which was used."""
+    csv_p = os.path.join(store_dir, "signals_monthly.csv"); js_p = os.path.join(store_dir, "signals_latest.json")
+    mtime = lambda q: dt.datetime.fromtimestamp(os.path.getmtime(q)).strftime("%Y-%m-%d %H:%M")
+    out = dict(latest=None)
+    if os.path.exists(csv_p):
+        raw = pd.read_csv(csv_p)
+        miss = [c for c in ["month", "month_complete"] + SIG_COLS if c not in raw.columns]
+        if miss: raise SystemExit(f"[schema] {csv_p} is missing columns {miss} (checker/DATA_FORMATS.md v1.1)")
+        comp = raw[raw["month_complete"].astype(str).str.lower().isin(["true", "1"])].copy()
+        comp.index = pd.PeriodIndex(comp["month"], freq="M")
+        out.update(src="phase1", sig=comp)
+        S.log.append(dict(input="signals", source="phase1", path=csv_p, rows=len(comp), modified=mtime(csv_p)))
+        if os.path.exists(js_p):
+            out["latest"] = json.load(open(js_p))
+            S.log.append(dict(input="signals_latest", source="phase1", path=js_p, rows=1, modified=mtime(js_p)))
+        else:
+            S.log.append(dict(input="signals_latest", source="missing (derived from signals_monthly.csv)", path=js_p, rows=0, modified=""))
+        if os.path.exists(monthly_csv):
+            m = pd.read_csv(monthly_csv, usecols=["month", "ticker", "month_complete", "ret_m"])
+            m = m[m["month_complete"].astype(str).str.lower().isin(["true", "1"]) & m["ticker"].isin(["SPMO", "QUAL"])]
+            w = m.pivot(index="month", columns="ticker", values="ret_m"); w.index = pd.PeriodIndex(w.index, freq="M")
+            out.update(mom_minus_qual=(w["SPMO"] - w["QUAL"]).dropna(), fwd_src="phase1")
+            S.log.append(dict(input="spmo_qual_monthly_returns", source="phase1", path=monthly_csv, rows=len(w), modified=mtime(monthly_csv)))
+        else:
+            out.update(mom_minus_qual=None, fwd_src="missing")
+            S.log.append(dict(input="spmo_qual_monthly_returns", source="missing", path=monthly_csv, rows=0, modified=""))
+        return out
+    # ---- fallback: research signals, mapped to the Phase 1 column names
+    df_, sig_ = engine()[0], engine()[1]
+    sig = pd.DataFrame({"t1_sp500_close": sig_["SPX"], "t1_sp500_dd": sig_["DD"], "t1_sma10": sig_["SMA10"],
+                        "t2_spmo_minus_spx_month": sig_["X"], "t4_relpb_z": sig_["RELPB_Z"], "t4_relpb_d12": sig_["RELPB_D12"]})
+    sig["month"] = sig.index.astype(str)
+    out.update(src="research-fallback", sig=sig, mom_minus_qual=(df_["MOM"] - df_["QUAL"]), fwd_src="research-fallback")
+    S.log.append(dict(input="signals", source="research-fallback (Phase 1 signals_monthly.csv missing)",
+                      path=f"{RESEARCH}/data.py signals()", rows=len(sig), modified=""))
+    return out
+
+def signal_readings(sg):
+    """Latest T1/T2/T4 readings and the T2 hit rate, all from the loaded signals."""
+    sig, lat = sg["sig"], sg["latest"] or {}
+    r = dict(src=sg["src"])
+    # T4: latest month with official (French) values; d12 is a LOG change
+    t4j = lat.get("t4_latest_french")
+    if t4j and t4j.get("t4_relpb_z") is not None:
+        r["t4"] = dict(month=t4j["month"], z=float(t4j["t4_relpb_z"]), d12=float(t4j["t4_relpb_d12"]))
+    else:
+        t4 = sig[["t4_relpb_z", "t4_relpb_d12"]].dropna()
+        r["t4"] = dict(month=str(t4.index[-1]), z=float(t4["t4_relpb_z"].iloc[-1]), d12=float(t4["t4_relpb_d12"].iloc[-1])) if len(t4) else None
+    if r["t4"]:
+        r["t4"]["pct12"] = float(np.exp(r["t4"]["d12"]) - 1)
+        r["t4"]["fires"] = r["t4"]["z"] > T4_Z_MIN and r["t4"]["d12"] > T4_D12_LOG_MIN
+    lc = lat.get("latest_complete_month") or {}
+    if lc.get("t4_relpb_z_nowcast") is not None and lc.get("t4_relpb_d12_nowcast") is not None:
+        r["t4_nowcast"] = dict(month=lc["month"], z=float(lc["t4_relpb_z_nowcast"]), d12=float(lc["t4_relpb_d12_nowcast"]),
+                               pct12=float(np.exp(float(lc["t4_relpb_d12_nowcast"])) - 1))
+    # T1: latest complete month
+    t1 = sig[["t1_sp500_close", "t1_sp500_dd", "t1_sma10"]].dropna()
+    if len(t1):
+        x = t1.iloc[-1]; r["t1"] = dict(month=str(t1.index[-1]), dd=float(x["t1_sp500_dd"]), close=float(x["t1_sp500_close"]), sma=float(x["t1_sma10"]))
+    cp = lat.get("current_partial_month")
+    if cp and cp.get("t1_sp500_dd") is not None: r["t1_partial"] = dict(month=cp["month"], dd=float(cp["t1_sp500_dd"]))
+    # T2: last three complete months + PRD rule (3 straight months behind AND cumulative shortfall >= 1.5%)
+    X = sig["t2_spmo_minus_spx_month"].dropna()
+    if len(X) >= 3:
+        last3 = X.iloc[-3:]; streak = 0
+        for v in X.values[::-1]:
+            if v < 0: streak += 1
+            else: break
+        r["t2"] = dict(months=[str(i) for i in last3.index], vals=[float(v) for v in last3.values], streak=streak,
+                       cum3=float(last3.sum()), fires=bool((last3 < 0).all() and last3.sum() <= -0.015))
+    # T2 hit rate (same definition as the research: 3 consecutive negative months; next 6 months of MOM - QUAL)
+    mq = sg.get("mom_minus_qual")
+    if mq is not None and len(X):
+        neg = (X < 0).rolling(3).sum() == 3
+        fwd = mq.reindex(X.index).rolling(6).sum().shift(-6)
+        f = fwd[neg].dropna()
+        r["t2_hit"] = dict(mean=float(f.mean()) if len(f) else float("nan"), share_lag=float((f < 0).mean()) if len(f) else float("nan"),
+                           n_signals=int(neg.sum()), n_with_fwd=len(f), start=str(X.index[0]), end=str(X.index[-1]))
+    return r
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--phase4", help="Phase 4 output dir (decision_log.csv)")
@@ -275,6 +367,8 @@ def main():
     ap.add_argument("--no-appendix", action="store_true",
                     help="skip appendix charts for 1965-07..2026-09 and 2015-11..2026-09")
     ap.add_argument("--strict", action="store_true", help="fail if any Phase 4/5 input falls back to research data")
+    ap.add_argument("--signals-dir", default=CHECKER_STORE, help="Phase 1 store with signals_monthly.csv + signals_latest.json")
+    ap.add_argument("--checker-monthly", default=CHECKER_MONTHLY, help="Phase 1 monthly.csv (SPMO/QUAL total returns for the T2 hit rate)")
     a = ap.parse_args()
     out = a.out; ex = f"{out}/exports"; ch = f"{out}/charts"; sm = f"{out}/summary"
     for d in (ex, ch, sm): os.makedirs(d, exist_ok=True)
@@ -414,15 +508,31 @@ def main():
     s1_beat = int(((s1["IS_Sharpe"] > base_is) & (s1["OOS_Sharpe"] > base_oos)).sum()) if s1 is not None else None
     s2 = sweep[sweep["name"].str.match(r"^T2 ")] if sweep is not None else None
     s4 = sweep[sweep["name"].str.startswith("T4")] if sweep is not None else None
-    # T2 hit rate + T4 current reading from the research signals (real data)
-    t2_hit = t4_now = None
-    try:
-        df_, sig_ = engine()[0], engine()[1]
-        X = sig_["X"]; neg = (X < 0).rolling(3).sum() == 3; fwd = (df_.MOM - df_.QUAL).rolling(6).sum().shift(-6)
-        t2_hit = (fwd[neg].mean(), (fwd[neg] < 0).mean(), int(neg.sum()))
-        last = sig_[["RELPB_Z", "RELPB_D12"]].dropna().iloc[-1]; t4_now = (str(sig_[["RELPB_Z"]].dropna().index[-1]), last["RELPB_Z"], last["RELPB_D12"])
-    except Exception as e:
-        print("warn: research signals unavailable:", e)
+    # Latest T1/T2/T4 readings + T2 hit rate from Phase 1 signals (research signals only if the file is missing)
+    sg = load_signals(S, a.signals_dir, a.checker_monthly)
+    if a.strict and sg["src"] != "phase1": raise SystemExit("--strict: Phase 1 signals_monthly.csv missing; would fall back to research signals")
+    rd = signal_readings(sg)
+    sig_tag = "Phase 1 signals" if sg["src"] == "phase1" else "research signals (Phase 1 file missing)"
+    t4r, t2r, t1r, hit = rd.get("t4"), rd.get("t2"), rd.get("t1"), rd.get("t2_hit")
+    t4_txt = ""
+    if t4r:
+        t4_txt = (f" Latest official reading ({t4r['month']}, {sig_tag}): z = {num(t4r['z'])}, relative multiple {pct(t4r['pct12'],1,True)} over 12 months "
+                  f"(log {num(t4r['d12'],3)} vs threshold log {num(T4_D12_LOG_MIN,3)}) → {'FIRING' if t4r['fires'] else 'not firing'}.")
+        nc = rd.get("t4_nowcast")
+        if nc: t4_txt += f" XLK/SPY nowcast for {nc['month']} (proxy, not acted on): z = {num(nc['z'])}, {pct(nc['pct12'],1,True)} (log {num(nc['d12'],3)})."
+    t2_txt = ""
+    if hit:
+        t2_txt += (f" Hit rate ({sig_tag}, {hit['start']}..{hit['end']}): after {hit['n_signals']} months ending a 3-month SPMO-behind streak"
+                   f" ({hit['n_with_fwd']} with 6 months of follow-up), SPMO beat QUAL over the next 6 months by {pct(hit['mean'],1,True)} on average;"
+                   f" {pct(hit['share_lag'],0)} were followed by SPMO lagging QUAL.")
+    if t2r:
+        t2_txt += (f" Latest ({t2r['months'][0]}..{t2r['months'][-1]}): SPMO − S&P {', '.join(pct(v,1,True) for v in t2r['vals'])}; streak {t2r['streak']} month(s),"
+                   f" 3-mo sum {pct(t2r['cum3'],1,True)} → {'FIRING' if t2r['fires'] else 'not firing'}.")
+    t1_txt = ""
+    if t1r:
+        t1_txt = (f" Latest ({t1r['month']}, {sig_tag}): S&P {pct(t1r['dd'])} below 52-week high, close {t1r['close']:,.0f} vs 10-mo MA {t1r['sma']:,.0f}"
+                  f" → {'tier 2' if t1r['dd'] >= 0.15 else ('tier 1' if t1r['dd'] >= 0.10 else 'not firing')}.")
+        if rd.get("t1_partial"): t1_txt += f" Partial {rd['t1_partial']['month']} (not acted on): {pct(rd['t1_partial']['dd'])} below high."
     def G(trg, end, start):
         r = glide[(glide["triggers"].str.startswith(trg)) & (glide["glide_end"].str.contains(end)) & (glide["glide_start"].astype(str).str.startswith(start))]
         return r.iloc[0] if len(r) else None
@@ -450,15 +560,15 @@ def main():
      ("T1 · Market correction: defend, then redeploy (priority 3)",
       "Month-end S&P 500 ≥10% below its 252-day high → SGOV 35%; ≥15% → SGOV 50% (equities cut pro rata). Redeploy on the first month-end close above the 10-month MA.",
       "Deploying 5% SGOV into a falling market did nothing; defending first and re-entering on trend confirmation cut the drawdown.",
-      f"{primary_label}: Sharpe {num(M(T1O,primary_prefix,'Sharpe'))} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'))}, max DD {pct(M(T1O,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))}; OOS Sharpe {num(M(T1O,'OOS','Sharpe'))} vs {num(base_oos)}. Original deploy rule: Sharpe {num(M(T1R,primary_prefix,'Sharpe'))}, max DD {pct(M(T1R,primary_prefix,'MaxDD'))}. GFC worst DD {pct(E('GFC',T1O,'worst_dd'))} vs {pct(E('GFC',BASE_CFG,'worst_dd'))}. Robustness: {s1_beat} of {len(s1) if s1 is not None else 'n/a'} defend/SMA sweep settings beat baseline in both IS and OOS. Full-history reference ({full_label}): T1 Sharpe {num(M(T1O,'FULL','Sharpe'))} vs baseline {num(M(BASE_CFG,'FULL','Sharpe'))}, max DD {pct(M(T1O,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}."),
+      f"{primary_label}: Sharpe {num(M(T1O,primary_prefix,'Sharpe'))} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'))}, max DD {pct(M(T1O,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))}; OOS Sharpe {num(M(T1O,'OOS','Sharpe'))} vs {num(base_oos)}. Original deploy rule: Sharpe {num(M(T1R,primary_prefix,'Sharpe'))}, max DD {pct(M(T1R,primary_prefix,'MaxDD'))}. GFC worst DD {pct(E('GFC',T1O,'worst_dd'))} vs {pct(E('GFC',BASE_CFG,'worst_dd'))}. Robustness: {s1_beat} of {len(s1) if s1 is not None else 'n/a'} defend/SMA sweep settings beat baseline in both IS and OOS. Full-history reference ({full_label}): T1 Sharpe {num(M(T1O,'FULL','Sharpe'))} vs baseline {num(M(BASE_CFG,'FULL','Sharpe'))}, max DD {pct(M(T1O,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}." + t1_txt),
      ("T4 · Tech valuation excess (priority 4)",
-      "Tech/market price-to-book 10-yr z-score > 2 **and** the relative multiple up > 25% (log +0.22) in 12 months → trim growth sleeve 20% → 10% into QUAL. Restore when z < 0.5.",
+      "Tech/market price-to-book 10-yr z-score > 2 **and** the relative multiple up > 25% in 12 months (12-mo log change > ln 1.25 = 0.223) → trim growth sleeve 20% → 10% into QUAL. Restore when z < 0.5.",
       "Targets bubble-like tech re-ratings (e.g. 1999–2000) without trading on ordinary strength.",
-      f"OOS Sharpe {num(M(T4O,'OOS','Sharpe'))} vs {num(base_oos)}, OOS max DD {pct(M(T4O,'OOS','MaxDD'))} vs {pct(M(BASE_CFG,'OOS','MaxDD'))}; {int(M(T4O,primary_prefix,'trig_events'))} state changes in {primary_label}. Sweep: {len(s4) if s4 is not None else 'n/a'} settings, OOS Sharpe range {num(s4['OOS_Sharpe'].min(),3)}–{num(s4['OOS_Sharpe'].max(),3)}." + (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])}, 12-mo change {num(t4_now[2],3)} → not firing." if t4_now and not (t4_now[1] > 2 and t4_now[2] > 0.22) else (f" Latest reading ({t4_now[0]}): z = {num(t4_now[1])} → FIRING." if t4_now else ""))),
+      f"OOS Sharpe {num(M(T4O,'OOS','Sharpe'))} vs {num(base_oos)}, OOS max DD {pct(M(T4O,'OOS','MaxDD'))} vs {pct(M(BASE_CFG,'OOS','MaxDD'))}; {int(M(T4O,primary_prefix,'trig_events'))} state changes in {primary_label}. Sweep: {len(s4) if s4 is not None else 'n/a'} settings, OOS Sharpe range {num(s4['OOS_Sharpe'].min(),3)}–{num(s4['OOS_Sharpe'].max(),3)}." + t4_txt),
      ("T2 · Momentum reversal (priority 5)",
       "SPMO trails the S&P 500 three months in a row with cumulative shortfall ≥ 1.5% → shift 10 pts SPMO → QUAL for a fixed 6 months, then return to target.",
       "Limits momentum-crash damage while keeping the shift small, because momentum usually recovers.",
-      f"{primary_label} Sharpe {num(M(T2O,primary_prefix,'Sharpe'),3)} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'),3)} (risk-neutral); original 17.5-pt/reversal-exit rule {num(M(T2R,primary_prefix,'Sharpe'),3)}. {len(s2) if s2 is not None else 'n/a'}-setting sweep (1965–2026) FULL Sharpe {num(s2['FULL_Sharpe'].min(),3)}–{num(s2['FULL_Sharpe'].max(),3)}." + (f" After {t2_hit[2]} signal months, MOM beat QUAL over the next 6 months by {pct(t2_hit[0],1,True)} on average; only {pct(t2_hit[1],0)} were followed by MOM lagging." if t2_hit else "")),
+      f"{primary_label} Sharpe {num(M(T2O,primary_prefix,'Sharpe'),3)} vs baseline {num(M(BASE_CFG,primary_prefix,'Sharpe'),3)} (risk-neutral); original 17.5-pt/reversal-exit rule {num(M(T2R,primary_prefix,'Sharpe'),3)}. {len(s2) if s2 is not None else 'n/a'}-setting sweep (1965–2026) FULL Sharpe {num(s2['FULL_Sharpe'].min(),3)}–{num(s2['FULL_Sharpe'].max(),3)}." + t2_txt),
      ("T3 · Fundamental deterioration (priority 6)",
       "Per growth-sleeve name: act if ≥ 2 of 3 fail year over year (EPS −10%+, ROE −3 pts+, Debt/EBITDA +0.5×+), after a human confirms it is not a one-time item → halve the name into QUAL; all 3 fail → exit.",
       "Catches business deterioration that price rules miss; human gate avoids selling on accounting noise.",
@@ -491,6 +601,7 @@ Generated {dt.datetime.now().strftime('%Y-%m-%d %H:%M')} PT from: metrics **{msr
 - **The real 11-name basket was picked with hindsight**, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).
 - **Trigger 3 is untested:** only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags ({', '.join(act)}) have **not** had their causes reviewed.
 - **Trigger 4 uses price-to-book, not P/E** (no free P/E history). The stock-level P/E rule is a watch list only.
+- **Signals:** latest readings and the T2 hit rate come from {sig_tag} (`{sg['sig'].index[0]}`..`{sg['sig'].index[-1]}`, complete months only). Phase 1's T2 series starts {hit['start'] if hit else 'n/a'} (real SPMO vs SPY), so the T2 hit rate rests on {hit['n_signals'] if hit else 'n/a'} signal months, a much shorter sample than the 1965+ research proxy. Official T4 values lag ~1–2 months (French data); later months exist only as an XLK/SPY nowcast, which the checker does not act on. The research backtest engine itself still runs on the research signals, which match Phase 1 exactly over 1963-07..2026-09.
 - **Month-end blind spot:** signals use month-end closes. Per `trigger-market-research.md`, the 2025 tariff selloff (S&P −18.9% peak to trough, Feb 19–Apr 8, 2025) never closed a month 10% below its high, so T1 did not fire; fast crashes such as 1987 can be caught late or missed.
 
 ## Look-ahead and overfitting

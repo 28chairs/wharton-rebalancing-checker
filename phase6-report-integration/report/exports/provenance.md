@@ -16,3 +16,6 @@
 | decision_log | research-engine-derived | /workspace/wharton/backtest/engine.py (optimized path, state changes only) | 50 |  |
 | appendix_charts_full_1965-2026 | research-engine | /workspace/wharton/backtest/engine.py run() 1965-07..2026-09 | 3 |  |
 | appendix_charts_etf_2015-2026 | research-engine | /workspace/wharton/backtest/engine.py run() 2015-11..2026-09 | 3 |  |
+| signals | phase1 | /workspace/wharton/checker/store/signals_monthly.csv | 1187 | 2026-11-29 12:07 |
+| signals_latest | phase1 | /workspace/wharton/checker/store/signals_latest.json | 1 | 2026-11-29 12:07 |
+| spmo_qual_monthly_returns | phase1 | /workspace/wharton/checker/snapshots/latest/monthly.csv | 160 | 2026-11-29 12:07 |

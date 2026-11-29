@@ -58,6 +58,23 @@ Naming rules the summary relies on:
 - Default `timeseries.csv` coverage is 1996-01..2026-09, matching the lead window.
 - `validation.csv` rows fill the "Checker reproduction (Phase 5)" column; a trigger with no row stays `[PENDING PHASE 5]`.
 
-Not taken from Phase 4/5 yet: the T4 "latest reading" and the T2 hit-rate line in the summary are
-recomputed from the research signals (`backtest/data.py` on `/workspace/wharton/data`). If Phase 1
-publishes a signals file later, switch those two lines to it.
+## Phase 1 signals (Nova's data pipeline): `--signals-dir DIR` (default `/workspace/wharton/checker/store`)
+
+Spec: `/workspace/wharton/checker/DATA_FORMATS.md` v1.1. The report reads:
+
+| file | used for | columns read |
+|---|---|---|
+| `DIR/signals_monthly.csv` | T1/T2/T4 latest readings, T2 hit-rate signal months | month, month_complete, t1_sp500_close, t1_sp500_dd, t1_sma10, t2_spmo_minus_spx_month, t4_relpb_z, t4_relpb_d12 (required) |
+| `DIR/signals_latest.json` | latest readings (`t4_latest_french`, `latest_complete_month` incl. T4 nowcast, `current_partial_month`) | optional; derived from the CSV if missing |
+| `--checker-monthly` (default `/workspace/wharton/checker/snapshots/latest/monthly.csv`) | SPMO and QUAL `ret_m` (monthly total return) for the T2 hit rate's 6-month follow-up | month, ticker, month_complete, ret_m |
+
+Rules the report applies:
+- Only rows with `month_complete = True` are used; the current partial month is shown as "not acted on".
+- `t1_sp500_dd` is a **positive** decimal drawdown (0.10 = 10% below the 52-week high).
+- `t4_relpb_d12` is a **12-month LOG change** of the relative multiple. The T4 test is
+  `t4_relpb_z > 2 and t4_relpb_d12 > ln(1.25) = 0.2231`; the report prints the percent change as `exp(d12) − 1`.
+  `t4_relpb_z` is the z-score of the log relative P/B and is used as-is.
+- T4 values without `_nowcast` are official (French) months only. The XLK/SPY `_nowcast` values are printed as a labelled proxy and never used for firing.
+- T2 hit rate = months ending a run of 3 consecutive negative `t2_spmo_minus_spx_month` values; follow-up = sum of the next 6 months of SPMO − QUAL `ret_m` (same definition as the research script). The latest T2 reading applies the full PRD rule (3 negatives **and** 3-month sum ≤ −1.5%).
+- If `signals_monthly.csv` is missing, the report falls back to the research `backtest/data.py signals()` (mapped to these names) and `exports/provenance.csv` says `research-fallback (Phase 1 signals_monthly.csv missing)`. With `--strict` it stops instead.
+- The research backtest engine (metrics, time series, derived log) still runs on the research signals; Phase 1 matches them exactly over 1963-07..2026-09 (checked Nov 29, 2026), and Phase 5 replaces the engine outputs.

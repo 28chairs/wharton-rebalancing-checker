@@ -1,0 +1,7 @@
+# Phase 4 (recommendations) settings. CLI flags override these.
+[recommend]
+fractional = false        # whole shares
+min_trade_usd = 100.0     # skip trades under $100 (0 = trade everything)
+sweep_to = "SGOV"         # sweep leftover cash into SGOV in whole shares ("" = no sweep)
+glide_total_steps = 10    # Phase 3 ten-step glide: 2030 Q4 = 1/10 ... January 2033 = 10/10
+glide_start = "2030-10-01"

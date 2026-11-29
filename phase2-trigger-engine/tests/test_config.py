@@ -25,7 +25,8 @@ def test_prd_values_loaded(cfg):
     assert (cfg.t4.z_entry, cfg.t4.rel_multiple_rise_12m, cfg.t4.z_restore) == (2.0, 0.25, 0.5)
     assert cfg.t5.reserve == 458112.0 and cfg.t5.watch_funded_ratio == 0.95
     assert cfg.t5.growth_path_rate == 0.07 and cfg.t5.projection_rate == 0.05
-    assert cfg.t6.start.isoformat() == "2030-10-01" and cfg.t6.steps == 9
+    assert cfg.t6.start.isoformat() == "2030-10-01" and cfg.t6.end.isoformat() == "2033-01-01"
+    assert cfg.t6.total_steps == 10 and cfg.t6.step_convention == "ten_step"
     assert cfg.t6.end_weights == {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35}
     assert cfg.resolver.priority == ("T5", "T6", "T1", "T4", "T2", "T3")
 
@@ -33,9 +34,9 @@ def test_prd_values_loaded(cfg):
 def test_open_questions_are_marked_todo():
     text = DEFAULT_CONFIG_PATH.read_text()
     for key in ("allow_same_month_redeploy", "allow_deescalation", "shortfall_aggregation",
-                "cut_fraction_all_three_fail", "rise_measure", "equity_adjustment_mode",
+                "cut_fraction_all_three_fail", "equity_adjustment_mode",
                 "max_input_age_days"):
-        idx = text.index(key)
+        idx = text.index(key + " =")
         assert "TODO(open-question)" in text[max(0, idx - 900):idx], key
 
 
@@ -83,3 +84,10 @@ def test_threshold_change_flows_through(cfg):
     d = dt.date(2029, 1, 31)
     assert evaluate_t1(m, T1State(), cfg, d).result.status == "not_fired"
     assert evaluate_t1(m, T1State(), c2, d).result.status == "fired"
+
+
+def test_t6_total_steps_must_match_convention():
+    raw = _raw()
+    raw["t6"]["total_steps"] = 9
+    with pytest.raises(ConfigError):
+        config_from_dict(raw)

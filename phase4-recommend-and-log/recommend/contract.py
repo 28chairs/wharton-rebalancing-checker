@@ -18,7 +18,7 @@ from __future__ import annotations
 import json
 import math
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -79,6 +79,38 @@ NOT_FIRED_STATUSES = (STATUS_NOT_FIRED, STATUS_WATCH, STATUS_NOT_SCHEDULED, STAT
 STATE_CHANGE_STATUSES = (STATUS_FIRED, STATUS_RELEASED)
 
 RUN_TYPES = ("quarterly", "monthly", "event")
+
+
+# --- calendar helpers (weekdays only; no exchange-holiday calendar) -----------------
+def _qidx(d: date) -> int:
+    return d.year * 4 + (d.month - 1) // 3
+
+
+def next_weekday(d: date) -> date:
+    n = d + timedelta(days=1)
+    while n.weekday() >= 5:
+        n += timedelta(days=1)
+    return n
+
+
+def prev_weekday(d: date) -> date:
+    p = d - timedelta(days=1)
+    while p.weekday() >= 5:
+        p -= timedelta(days=1)
+    return p
+
+
+def is_quarter_end_data_date(d: date) -> bool:
+    """True if ``d`` is the last weekday (or the last calendar day) of Mar/Jun/Sep/Dec."""
+    if d.month not in (3, 6, 9, 12):
+        return False
+    return next_weekday(d).month != d.month or (d + timedelta(days=1)).month != d.month
+
+
+def expected_glide_step(run_date: date, total_steps: int = 10, start: date = date(2030, 10, 1)) -> int:
+    """Glide step for the quarter the run's trades fall in (the quarter containing run_date).
+    Phase 3 ten_step default: 2030 Q4 = 1, 2031 Q1 = 2, ..., January 2033 = 10."""
+    return max(0, min(total_steps, _qidx(run_date) - _qidx(start) + 1))
 
 
 class ContractError(ValueError):
@@ -215,6 +247,9 @@ class TargetWeights:
 
 @dataclass
 class RunInput:
+    """Dates: ``asof_date`` is the (quarter-/month-end) data date; ``run_date`` is the next
+    trading day, when the trades would be placed. Quarter logic keys off ``asof_date``;
+    glide-step and January-2033 logic key off ``run_date`` (the quarter the trades land in)."""
     run_date: date
     data_timestamp: str
     holdings: Holdings
@@ -224,6 +259,9 @@ class RunInput:
     section_a_value: float | None = None
     rebalance_due: bool | None = None     # Phase 2 EngineResult.rebalance_due, if available
     rebalance_reasons: list[str] = field(default_factory=list)
+    asof_date: date | None = None
+    asof_inferred: bool = False           # True if asof_date was missing and inferred
+    warnings: list[str] = field(default_factory=list)
 
     # -- convenience -------------------------------------------------------
     def trigger(self, tid: str) -> TriggerResult:
@@ -246,25 +284,45 @@ class RunInput:
         trigger changes state (optimized-triggers.md conflict rule 5)."""
         if self.rebalance_due is not None:
             return bool(self.rebalance_due)
-        return self.run_type in ("quarterly", "event") or any(
+        return self.run_type in ("quarterly", "event") or self.is_quarter_end or any(
             t.status in STATE_CHANGE_STATUSES for t in self.triggers)
 
+    @property
+    def is_quarter_end(self) -> bool:
+        return bool(self.asof_date) and is_quarter_end_data_date(self.asof_date)
+
     @classmethod
-    def from_dict(cls, d: Any) -> "RunInput":
+    def from_dict(cls, d: Any, cfg: Any = None) -> "RunInput":
         rd = _get(d, "run_date")
+        ad = _get(d, "asof_date")
+        run_date = rd if isinstance(rd, date) else date.fromisoformat(str(rd))
+        asof = None if ad in (None, "") else (ad if isinstance(ad, date) else date.fromisoformat(str(ad)))
+        warns: list[str] = []
+        inferred = False
+        if asof is None:
+            asof, inferred = prev_weekday(run_date), True
+            warns.append(f"asof_date missing from input; inferred {asof} (previous weekday before run_date). "
+                         "Upstream should send it.")
+        rt = _get(d, "run_type")
+        if not rt:
+            due = _get(d, "rebalance_due")
+            rt = "quarterly" if is_quarter_end_data_date(asof) else ("event" if due else "monthly")
         run = cls(
-            run_date=rd if isinstance(rd, date) else date.fromisoformat(str(rd)),
+            run_date=run_date,
             data_timestamp=str(_get(d, "data_timestamp") or ""),
             holdings=Holdings.from_dict(_get(d, "holdings") or {}),
             triggers=[TriggerResult.from_dict(t) for t in (_get(d, "triggers") or [])],
             targets=TargetWeights.from_dict(_get(d, "targets") or {}),
-            run_type=str(_get(d, "run_type", "quarterly") or "quarterly"),
+            run_type=str(rt),
             section_a_value=_get(d, "section_a_value"),
             rebalance_due=_get(d, "rebalance_due"),
             rebalance_reasons=list(_get(d, "rebalance_reasons") or []),
+            asof_date=asof,
+            asof_inferred=inferred,
+            warnings=warns,
         )
         run.normalize()
-        run.validate()
+        run.validate(cfg)
         return run
 
     # -- normalization + validation ---------------------------------------
@@ -280,8 +338,39 @@ class RunInput:
         order = {t: i for i, t in enumerate(TRIGGER_IDS)}
         self.triggers.sort(key=lambda t: order.get(t.id, 99))
 
-    def validate(self) -> None:
+    def check_dates(self, cfg: Any = None) -> list[str]:
+        """Date errors; date/glide warnings are appended to self.warnings."""
         errs: list[str] = []
+        a, r = self.asof_date, self.run_date
+        if a is None:
+            return errs
+        if a > r:
+            errs.append(f"asof_date {a} is after run_date {r}")
+            return errs
+        w = self.warnings
+        if a == r:
+            w.append(f"run_date equals asof_date ({a}); run_date should be the next trading day")
+        elif r != next_weekday(a):
+            w.append(f"run_date {r} is not the next weekday after asof_date {a} (holiday? stale data?)")
+        if self.run_type == "quarterly" and not self.is_quarter_end:
+            w.append(f"run_type is quarterly but asof_date {a} is not a quarter-end data date")
+        n = getattr(cfg, "glide_total_steps", 10)
+        start = getattr(cfg, "glide_start", date(2030, 10, 1))
+        exp = expected_glide_step(r, n, start)
+        gs = self.targets.glide_step
+        if gs:
+            if gs.get("of") is not None and int(gs["of"]) != n:
+                w.append(f"Phase 3 glide uses {gs['of']} steps; Phase 4 config expects {n}")
+            if gs.get("quarter") is not None and int(gs["quarter"]) != exp:
+                w.append(f"Phase 3 glide step {gs['quarter']} differs from the step expected for "
+                         f"run_date {r} ({exp} of {n})")
+        elif self.targets.base == "glide" or exp > 0 and self.targets.base_weights is not None:
+            if exp > 0:
+                w.append(f"run_date {r} is glide step {exp} of {n}, but the targets carry no glide_step")
+        return errs
+
+    def validate(self, cfg: Any = None) -> None:
+        errs: list[str] = self.check_dates(cfg)
         if not self.data_timestamp:
             errs.append("data_timestamp is required (PRD Section 7 log field)")
         if self.run_type not in RUN_TYPES:
@@ -341,6 +430,6 @@ class RunInput:
             raise ContractError("; ".join(errs))
 
 
-def load_run_input(path: str | Path) -> RunInput:
+def load_run_input(path: str | Path, cfg: Any = None) -> RunInput:
     with open(path, encoding="utf-8") as f:
-        return RunInput.from_dict(json.load(f))
+        return RunInput.from_dict(json.load(f), cfg)

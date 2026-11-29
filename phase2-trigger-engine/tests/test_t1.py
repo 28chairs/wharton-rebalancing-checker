@@ -21,7 +21,7 @@ def cfg_with(cfg, **t1):
 def test_fires_defensive(cfg):
     o = evaluate_t1(mk(88.0), NORMAL, cfg, D)
     assert o.result.status == "fired" and o.result.active and o.result.state_changed
-    assert o.state.stage == "defensive" and o.result.values["sgov_level"] == 0.35
+    assert o.state.stage == "defensive" and o.result.values["stage_after"] == "defensive"
     assert o.state.since == o.state.entered == "2029-03-31"
     assert "12.0% below" in o.result.reason
 
@@ -41,7 +41,7 @@ def test_exact_10pct_is_inclusive(cfg):
 
 def test_exact_15pct_escalates(cfg):
     o = evaluate_t1(mk(85.0), NORMAL, cfg, D)
-    assert o.state.stage == "escalated" and o.result.values["sgov_level"] == 0.50
+    assert o.state.stage == "escalated" and o.result.values["stage_after"] == "escalated"
     o = evaluate_t1(mk(85.01), NORMAL, cfg, D)
     assert o.state.stage == "defensive"
 

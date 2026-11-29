@@ -2,13 +2,14 @@
 table{border-collapse:collapse;margin:10px 0 22px;font-size:12.5px}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}
 th{background:#f1f3f6}tr:nth-child(even) td{background:#fafafa}code{background:#f4f4f4;padding:1px 4px}
 .pending{background:#fff3cd;padding:0 3px;font-weight:bold}h1{font-size:22px}h2{font-size:17px;margin-top:22px}h3{font-size:15px}</style></head><body><h1>Limits of the rebalancing checker evidence</h1>
-<p>Generated 2026-11-29 12:07 PT from: metrics <b>research-fallback</b>, Monte Carlo <b>research-fallback</b>.</p>
+<p>Generated 2026-11-29 12:09 PT from: metrics <b>research-fallback</b>, Monte Carlo <b>research-fallback</b>.</p>
 <h2>Data</h2>
 <ul>
 <li><b>Proxies, not the real holdings, before the ETFs existed.</b> SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).</li>
 <li><b>The real 11-name basket was picked with hindsight</b>, so its 2015–2026 returns are overstated (FIG only from Aug 2025, DUOL from Aug 2021).</li>
 <li><b>Trigger 3 is untested:</b> only about 4 years of free company fundamentals exist. GAAP EPS swings on one-time items, so the human gate is required. Current flags (NWSA, SHOP) have <b>not</b> had their causes reviewed.</li>
 <li><b>Trigger 4 uses price-to-book, not P/E</b> (no free P/E history). The stock-level P/E rule is a watch list only.</li>
+<li><b>Signals:</b> latest readings and the T2 hit rate come from Phase 1 signals (<code>1927-12</code>..<code>2026-10</code>, complete months only). Phase 1&#x27;s T2 series starts 2015-11 (real SPMO vs SPY), so the T2 hit rate rests on 8 signal months, a much shorter sample than the 1965+ research proxy. Official T4 values lag ~1–2 months (French data); later months exist only as an XLK/SPY nowcast, which the checker does not act on. The research backtest engine itself still runs on the research signals, which match Phase 1 exactly over 1963-07..2026-09.</li>
 <li><b>Month-end blind spot:</b> signals use month-end closes. Per <code>trigger-market-research.md</code>, the 2025 tariff selloff (S&amp;P −18.9% peak to trough, Feb 19–Apr 8, 2025) never closed a month 10% below its high, so T1 did not fire; fast crashes such as 1987 can be caught late or missed.</li>
 </ul>
 <h2>Look-ahead and overfitting</h2>

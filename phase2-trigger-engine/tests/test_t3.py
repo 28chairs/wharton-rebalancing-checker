@@ -48,20 +48,47 @@ def test_exact_thresholds_do_not_fail(cfg):
 def test_negative_prior_eps_not_evaluable(cfg):
     t = t3_tests(FIG, cfg)
     assert t == {"eps": None, "roe": True, "debt_ebitda": False}
-    # 1 fail + 1 not-evaluable could still reach 2 of 3, so the engine does not guess
+    # decision: fires only with 2 failures among EVALUABLE tests -> FIG (1 of 2 evaluable) does not fire
     o = evaluate_t3({"FIG": FIG}, {}, EMPTY, cfg, D)
-    assert o.result.status == "skipped" and o.result.values["insufficient_data"] == ["FIG"]
-    assert o.state == EMPTY
+    assert o.result.status == "not_fired" and o.state == EMPTY
+    assert o.result.values["names"]["FIG"]["evaluable"] == 2
+    assert any("FIG eps: prior EPS is zero or negative" in x for x in o.result.values["not_evaluable"])
+    assert "not evaluable" in o.result.reason
 
 
-def test_insufficient_data(cfg):
-    x = FundamentalsInput(0.8, 1.0, None, None, None, None)
+def test_missing_debt_line_not_evaluable(cfg):
+    # ANET has no debt line: Debt/EBITDA test not evaluable, logged
+    anet = FundamentalsInput(2.75, 2.23, 0.2838, 0.2853, None, None)
+    o = evaluate_t3({"ANET": anet}, {}, EMPTY, cfg, D)
+    assert o.result.status == "not_fired"
+    assert o.result.values["names"]["ANET"]["tests"]["debt_ebitda"] is None
+    assert o.result.values["not_evaluable"] == ["ANET debt_ebitda: debt or EBITDA line missing (or EBITDA <= 0)"]
+
+
+def test_two_fails_among_two_evaluable_fires(cfg):
+    x = FundamentalsInput(0.8, 1.0, 0.10, 0.20, None, None)
     o = evaluate_t3({"SHOP": x}, {}, EMPTY, cfg, D)
-    assert o.result.values["insufficient_data"] == ["SHOP"] and o.result.status == "skipped"
-    # existing cut is kept when data is insufficient
+    assert o.state.cuts["SHOP"].failed_tests == ("eps", "roe")
+
+
+def test_one_evaluable_test_never_fires(cfg):
+    x = FundamentalsInput(0.5, 1.0, None, None, None, None)
+    o = evaluate_t3({"SHOP": x}, {}, EMPTY, cfg, D)
+    assert o.result.status == "not_fired" and len(o.result.values["not_evaluable"]) == 2
+    # an existing cut is restored when the new annual data no longer shows 2 evaluable failures
     s = T3State({"SHOP": T3Cut("2028-11-30", ("eps", "roe"), "confirmed", 0.5)})
     o = evaluate_t3({"SHOP": x}, {}, s, cfg, D)
-    assert "SHOP" in o.state.cuts and o.result.active
+    assert o.result.status == "released" and "SHOP" not in o.state.cuts
+
+
+def test_quarterly_yoy_is_early_warning_only(cfg):
+    q = FundamentalsInput(0.5, 1.0, 0.10, 0.20, 2.0, 1.0, basis="quarterly_yoy")
+    o = evaluate_t3(None, {}, EMPTY, cfg, D, quarterly={"SHOP": q})
+    assert o.state == EMPTY and not o.result.active and o.result.status == "not_scheduled"
+    assert o.result.values["early_warning_names"] == ["SHOP"] and "early warning" in o.result.reason
+    # quarterly figures passed in the annual slot are also not allowed to fire
+    o = evaluate_t3({"SHOP": q}, {}, EMPTY, cfg, D)
+    assert o.state == EMPTY and o.result.values["early_warning_names"] == ["SHOP"]
 
 
 def test_review_confirm_and_reject(cfg):
@@ -88,11 +115,11 @@ def test_cut_holds_between_updates_and_restores(cfg):
     assert o3.result.status == "released" and o3.state == T3State() and o3.result.state_changed
 
 
-def test_all_three_fail_cut_fraction(cfg):
+def test_all_three_fail_records_tests_not_cut_size(cfg):
+    # Phase 3 sizes the cut (cut_fraction_all_three_fail in thresholds.toml); Phase 2 records the failures only
     o = evaluate_t3({"SHOP": f(-0.5, -0.1, 1.0)}, {}, EMPTY, cfg, D)
-    assert o.state.cuts["SHOP"].cut_fraction == cfg.t3.cut_fraction_all_three_fail
-    c = replace(cfg, t3=replace(cfg.t3, cut_fraction_all_three_fail=1.0))
-    assert evaluate_t3({"SHOP": f(-0.5, -0.1, 1.0)}, {}, EMPTY, c, D).state.cuts["SHOP"].cut_fraction == 1.0
+    assert o.state.cuts["SHOP"].failed_tests == ("eps", "roe", "debt_ebitda")
+    assert o.state.cuts["SHOP"].cut_fraction is None
 
 
 def test_non_sleeve_name_ignored(cfg):
@@ -102,4 +129,4 @@ def test_non_sleeve_name_ignored(cfg):
 
 def test_no_new_fundamentals(cfg):
     o = evaluate_t3(None, {}, EMPTY, cfg, D)
-    assert o.result.status == "not_scheduled"
+    assert o.result.status == "not_scheduled" and not o.result.active
