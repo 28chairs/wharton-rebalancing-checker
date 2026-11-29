@@ -666,44 +666,52 @@ def evaluate_t5(holdings: Optional[HoldingsInputs], cfg: Config, as_of: dt.date)
 
 
 # ---- T6: glide path ---------------------------------------------------------
-def glide_progress(as_of: dt.date, cfg: Config, run_date: Optional[dt.date] = None):
-    """Return (started, step, steps) for the quarter containing the TRADE date.
+def glide_progress(as_of: dt.date, cfg: Config, run_date: Optional[dt.date] = None) -> dict:
+    """Glide position for trades after data date as_of, taken from Phase 3.
 
-    The trade date is run_date (default: next NYSE trading day after the data date
-    as_of), the same rule as optimize.targets.glide_step_for_asof. So a quarter-end
-    data date gives the next quarter's step (see README: asof Sep-30 of the start
-    year -> 1, Dec-31 -> 2, ..., the Dec-31 before the end -> 10).
-    Step conventions (config t6.step_convention; same names as optimize/config.py):
-      "ten_step" (default): trade quarter 2030Q4 -> 1/10, ..., 2033Q1 -> 10/10
-      "nine_step_ends_q4_2032": 2030Q4 -> 1/9, ..., 2032Q4 -> 9/9
-      "backtest": 2030Q4 -> 0/9, 2031Q1 -> 1/9, ..., 2033Q1 -> 9/9
-    The glide weights themselves are built by Phase 3, not here.
+    Calls optimize.targets.glide_fraction(asof_date, run_date) so the fraction is exactly
+    the one Phase 3 applies (default glide_mode "research_monthly"); nothing is computed
+    here. Returns {mode, fraction, quarter, of, m, evaluated_month, trade_date, started}.
+    "quarter n of N" is Phase 3's trade-quarter label (optimize.glide_step), which Phase 4
+    shows; in research_monthly it is NOT the fraction.
+    If optimize cannot be imported, only the label is filled (same calendar rule as
+    optimize.glide_step: quarters since t6.start + 1, capped at the end quarter) and
+    fraction is None.
     """
     trade = run_date or next_trading_day(as_of)
-    conv = cfg.t6.step_convention
-    total = cfg.t6.total_steps
-    elapsed = _quarter_index(trade) - _quarter_index(cfg.t6.start)
-    if elapsed < 0:
-        return False, 0, total
-    if conv != "backtest":
-        elapsed += 1
-    return True, min(total, elapsed), total
+    try:
+        from optimize.targets import glide_fraction
+        g = dict(glide_fraction(asof_date=as_of, run_date=trade))
+    except ImportError:
+        n = cfg.t6.steps + 1
+        q = _quarter_index(trade) - _quarter_index(cfg.t6.start) + 1
+        g = {"mode": "unavailable (optimize not importable)", "fraction": None,
+             "quarter": max(0, min(n, q)), "of": n, "m": None, "evaluated_month": None}
+    g["trade_date"] = trade
+    g["started"] = g["quarter"] >= 1
+    return g
 
 
 def evaluate_t6(cfg: Config, as_of: dt.date, run_date: Optional[dt.date] = None) -> RuleOutcome:
-    trade = run_date or next_trading_day(as_of)
-    started, step, steps = glide_progress(as_of, cfg, trade)
-    values = {"step": step, "steps": steps, "step_label": f"{step} of {steps}", "fraction": round(step / steps, 6),
-              "convention": cfg.t6.step_convention, "trade_date": trade.isoformat(),
-              "start": cfg.t6.start.isoformat(),
-              "end": cfg.t6.end.isoformat()}
-    if not started:
+    g = glide_progress(as_of, cfg, run_date)
+    trade = g["trade_date"]
+    frac = g["fraction"]
+    values = {"quarter": g["quarter"], "of": g["of"], "quarter_label": f"quarter {g['quarter']} of {g['of']}",
+              "fraction": frac, "glide_mode": g["mode"], "evaluated_month": g["evaluated_month"],
+              "m": g["m"], "trade_date": trade.isoformat(),
+              "start": cfg.t6.start.isoformat(), "end": cfg.t6.end.isoformat(),
+              # same label under the older key names that recommend/decision_log.py reads
+              "step": g["quarter"], "steps": g["of"], "step_label": f"{g['quarter']} of {g['of']}"}
+    if not g["started"]:
         return RuleOutcome(TriggerResult("T6", NOT_SCHEDULED, False, False,
-                                         f"T6 not started: glide path begins with trades in the quarter of {cfg.t6.start.isoformat()}; "
-                                         f"trade date {trade.isoformat()}.",
+                                         f"T6 not started: glide path begins with trades in the quarter of "
+                                         f"{cfg.t6.start.isoformat()}; trade date {trade.isoformat()}.",
                                          values), None)
     new_step = is_quarter_end(as_of, cfg)
     values["quarter_end_run"] = new_step
-    reason = (f"T6: glide step {step} of {steps} for trades on {trade.isoformat()} "
+    ftxt = "not available (Phase 3 not importable)" if frac is None else f"{frac:.6f}"
+    where = f", evaluated at {g['evaluated_month']} (m = {g['m']})" if g["evaluated_month"] else ""
+    reason = (f"T6: glide fraction applied by Phase 3 = {ftxt} ({g['mode']}{where}); trades on "
+              f"{trade.isoformat()} fall in glide quarter {g['quarter']} of {g['of']} "
               f"({cfg.t6.start.isoformat()} to {cfg.t6.end.isoformat()}); glide weights are built by Phase 3.")
     return RuleOutcome(TriggerResult("T6", FIRED if new_step else ACTIVE, True, new_step, reason, values), None)

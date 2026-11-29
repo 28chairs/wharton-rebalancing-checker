@@ -24,7 +24,7 @@ only lists `tests/`, so pass the path). Python API: `recommend.pipeline.run_chec
 
 ## Settings (`config.py`, `recommend.toml`)
 Defaults: whole shares, **$100 minimum trade**, **sweep leftover cash into SGOV** in whole shares,
-ten-step glide from 2030-10-01. Precedence is CLI flag, then the TOML file (`--config`, default
+ten calendar glide quarters from 2030-10-01 (used only to check Phase 3's quarter label). Precedence is CLI flag, then the TOML file (`--config`, default
 `recommend/recommend.toml`), then the defaults. The settings used are stored in each log entry.
 
 ## Input contract (`contract.py`, one `RunInput` per run, JSON or Python)
@@ -48,17 +48,28 @@ ten-step glide from 2030-10-01. Precedence is CLI flag, then the TOML file (`--c
     "weights": {"SPMO": 0.20, "QUAL": 0.52, ...},      // fractions, sum to 1
     "base": "glide", "base_weights": {...},             // targets before T1/T4/T2/T3
     "adjustments": [{"trigger": "T2", "ticker": "SPMO", "delta": -0.10, "note": "..."}],
-    "glide_step": {"quarter": 2, "of": 10}, "transfer_to_section_a": 0.0, "notes": {...}
+    "glide_step": {"quarter": 2, "of": 10, "fraction": 0.0741, "mode": "research_monthly",
+                   "research_month": 35, "evaluated_month": "2030-12"},
+    "transfer_to_section_a": 0.0, "notes": {...}
   }
 }
 ```
 - **Dates:** `asof_date` is the data date and `run_date` is the next trading day. Quarter-end logic
-  (`run_type`, "is this a quarterly rebalance") keys off `asof_date`. The expected glide step
-  (Q4 2030 = 1 … January 2033 = 10) and the January-2033 transfer rule key off `run_date`. If
+  (`run_type`, "is this a quarterly rebalance") keys off `asof_date`. The expected glide quarter
+  label (Q4 2030 = 1 … January 2033 = 10) and the January-2033 transfer rule key off `run_date`. If
   `asof_date` is missing it's inferred as the weekday before `run_date`, with a warning. A
-  `run_date` that isn't the next NYSE trading day (Phase 2's calendar), or a Phase 3 glide step that
+  `run_date` that isn't the next NYSE trading day (Phase 2's calendar), or a Phase 3 glide quarter that
   doesn't match `run_date`, adds a warning shown in the report and stored in the log. `asof_date`
   after `run_date` is an error.
+- **Glide (T6):** Phase 3 decides how far along the glide the targets are. Its default
+  `research_monthly` mode uses fraction = (month − 33)/27 at the latest quarter-end data month,
+  e.g. 2/27 for the 2031-01-02 trade and 26/27 (not 1) for January 2033. `glide_step.quarter`/`of` is
+  only the calendar quarter of the trade; it is not the share applied. Reasons and the report show
+  the fraction in plain English, e.g. "T6 sets base 33.1% (IPS 35.0%; now 30.8%): glide 7.4% (2/27) of the way from the starting IPS mix to
+  SPMO 10 / QUAL 50 / SGOV 35 / growth 5 (research schedule as of December 2030; quarter 2 of 10 of
+  the glide period)". At quarter 10 with a fraction below 1 they add that the full end mix arrives
+  with the next quarter-end trade. If `fraction` is missing, the text falls back to "glide toward …
+  (quarter 2 of 10 of the glide period; Phase 3 gave no glide fraction)".
 - Statuses are Phase 2's: `fired, active, released, not_fired, watch, pending_review, skipped, not_scheduled`.
   A trigger Phase 2 didn't report is filled in as `skipped` ("no result from trigger engine"), never guessed.
 - Values follow Phase 2 units (fractions; ROE change in points). Holdings need shares **and** prices.
@@ -75,22 +86,50 @@ ten-step glide from 2030-10-01. Precedence is CLI flag, then the TOML file (`--c
 - Target shares = floor(weight × investable value ÷ price): whole shares, never overspends (no
   leverage). `--fractional` uses 4-dp shares.
 - Trades under the minimum ($100) are skipped and listed in the report. If that leaves too little
-  cash, the biggest buys are trimmed a share at a time.
-- **Cash sweep:** leftover cash buys whole SGOV shares, shown as its own last row ("Buy SGOV (cash
-  sweep)") with a reason giving the leftover amount and SGOV's resulting weight. It also obeys the
-  minimum. What's still left after it (less than one share) is shown as residual cash.
+  cash, the biggest buys are trimmed a share at a time. A buy trimmed below the minimum is dropped.
+  The one exception to the minimum: if a T5 transfer can't be funded because the minimum skipped a
+  sell, the biggest skipped sell is put back. It's listed as "Kept although under the minimum,
+  because the T5 transfer needs the cash" (`TradePlan.forced_small`). This only happens with
+  minimums far above $100; the fixtures never hit it at the default.
+- **Cash sweep, netted (default on):** cash left over after whole-share rounding buys whole SGOV
+  shares, and those shares are **netted into SGOV's own trade**. Each run has at most one SGOV row and
+  never both sells and buys SGOV. `trade_kind` / `Trade.kind` says what the row is:
+  - `rebalance`: an ordinary trade (also SGOV when there's no leftover to sweep);
+  - `rebalance+sweep`: SGOV's rebalance or trigger trade with the sweep netted in. The label is
+    "Sell SGOV (net, incl. sweep)" / "Buy SGOV (net, incl. sweep)". The reason is the rebalance or
+    trigger reason, then " | Cash sweep netted in: $X left over after whole-share rounding adds n
+    SGOV; the rebalance alone would sell m, so the single net trade is sell m−n (SGOV ends at a% vs
+    b% target)". `to_weight` is Phase 3's target and `post_trade_weight` the weight actually reached;
+  - `sweep`: SGOV had no rebalance part, so the row is only the sweep. The label is "Buy SGOV (cash
+    sweep)", it's the last row, and `to_weight` is SGOV's weight after the sweep.
+
+  The $100 minimum applies to the **net** SGOV trade, not to the rebalance part on its own.
+  **If the net is under the minimum, SGOV is left unchanged.** The report says so ("SGOV left
+  unchanged: the net SGOV trade … is under the minimum; the cash stays uninvested") and SGOV is
+  listed as skipped. If leaving SGOV alone would overspend (because its sale was funding buys), the
+  biggest buys are trimmed as above. The cash isn't swept a second time. With whole SGOV shares
+  (~$100.71) and the $100 minimum this can't happen, because any non-zero net is at least one share.
+  It only matters with fractional shares or a higher minimum. If the sweep exactly cancels an SGOV
+  sale, there is no SGOV trade and the report says so. What's left after the sweep (less than one
+  share) is residual cash.
+- **`--no-sweep` (or `sweep_to = ""`):** unchanged from before. SGOV is an ordinary line with its own
+  minimum check, there's no sweep, and leftover cash stays as residual cash. `--sweep-to TICKER` nets
+  into that ticker instead.
 - A held name missing from targets is sold.
 - **T5 (January 2033), current behavior, pending Claire's confirmation:** investable value = Section B
-  value − transfer. Phase 3's post-transfer target weights (the 10/50/5/35 end mix) are applied to
+  value − transfer. Phase 3's post-transfer target weights (fraction 26/27: SPMO 10.93 / QUAL 49.63 /
+  SGOV 33.89 / growth 5.56) are applied to
   that remaining value and every line is traded to its target. **Phase 4 does not sell SGOV first.**
   The transfer cash comes from whichever lines are above their post-transfer targets: in the fixture,
-  SGOV ≈ $14.9k, QUAL ≈ $21.2k, SPMO ≈ $4.3k and small sleeve sales. Phase 3's `plan_transfer`
+  QUAL ≈ $22.0k, SGOV ≈ $16.5k (net: the rebalance would sell 170 SGOV and the $678.77 of leftover cash keeps 6
+  of them, so it sells 164), SPMO ≈ $2.4k and one ANET share. Phase 3's `plan_transfer`
   (SGOV-first sale list) is passed through in the notes only. Weights in a T5 run are shown as % of
   the post-transfer value.
 - "No signal, no trade": trades only at a quarterly run or when a trigger changes state
   (`fired`/`released`), or as `rebalance_due` says. An `active` hold alone off-quarter makes no trades.
-- Sells are listed first. `--min-trade` skips small trades and trims buys if cash runs short.
-- Reasons split target − current into each trigger adjustment, the T6 glide step, the T5 transfer,
+- Sells are listed first, then buys, biggest first (a sweep-only row last). `--min-trade` skips small
+  trades and trims buys if cash runs short.
+- Reasons split target − current into each trigger adjustment, the T6 glide position, the T5 transfer,
   a released trigger, and drift, biggest first, with the trigger's input values.
 
 ## Decision log (`decision_log.py`, `log/decision_log.jsonl`)
@@ -116,12 +155,13 @@ approval, execution), `trades` (one row per trade), `events` (raw log).
 `report/INPUT_SCHEMA.md` layout. The default DIR is `recommend/phase4-export/`. It has one row per
 recommended trade, and a run with no trades is one row with blank trade fields. The columns are the
 5 required ones in schema order, then the recommended ones in schema order, then extras (`asof_date`,
-`run_id`, `trade_kind`). Fractions are decimals; `t1_sp500_dd` is a positive drawdown; `t4_relpb_d12`
-is a log change; `t2_mv_tilt` is a fraction; `t6_step` is like `2 of 10`; `triggers_fired` lists the
+`run_id`, `trade_kind` (`rebalance`, `rebalance+sweep` or `sweep`, as above), `t6_glide_fraction`). Fractions are decimals; `t1_sp500_dd` is a positive drawdown; `t4_relpb_d12`
+is a log change; `t2_mv_tilt` is a fraction; `t6_step` is the calendar quarter label like `2 of 10`; `t6_glide_fraction` is Phase 3's
+`glide_step.fraction` (e.g. 0.074074 = 2/27, blank if not given or T6 not started); `triggers_fired` lists the
 triggers in effect (fired or active), `;`-joined in PRD priority order, so released triggers are
 excluded. The file is rebuilt from the JSONL log on each export, so approval columns show the latest
-approval events. The schema asks for nothing else in DIR. Because `out/` is treated as rebuildable
-output on this box, re-run the export if it's ever missing.
+approval events. The schema asks for nothing else in DIR. Regenerate it from
+`checker/` with `python -m recommend --log recommend/examples/sample_decision_log.jsonl export-phase6`.
 
 The current file in `phase4-export/` was built from the 8 fixture runs
 (`examples/sample_decision_log.jsonl`, all pending). It's sample data, not live checker runs.

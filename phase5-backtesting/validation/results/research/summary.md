@@ -1,6 +1,6 @@
 # Phase 5 validation — research
 
-Run 2026-11-29T12:11:41 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long().
+Run 2026-11-29T12:32:31 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long().
 **Verdict: PASS** — primary 83/83, all 441/441 within rounding.
 Research drift vs snapshot manifest: none.
 

@@ -11,7 +11,7 @@ belong to Phase 3 (`optimize/`), which reads `EngineState` through `optimize.ada
 ## Layout
 | file | role |
 |---|---|
-| `../config/thresholds.toml` | the single config file: every threshold, window, date and step count (shared; Phase 3 reads it too) |
+| `../config/thresholds.toml` | the single config file: every threshold, window and date (shared; Phase 3 reads it too; the glide mode lives in optimize/config.py) |
 | `config.py` | loads and validates the TOML into frozen dataclasses |
 | `inputs.py` | the input interface (`CheckerInputs` and friends), named after DATA_FORMATS.md v1.1 |
 | `phase1.py` | adapter: `store/signals_monthly.csv`, `signals_latest.json` and `t3_inputs.csv` → `CheckerInputs` |
@@ -74,18 +74,22 @@ General rule (decided 2026-11-29): where the PRD is silent, Phase 2 matches the 
   - Phase 2 records the action (`halve`/`exit`) only. Phase 3 sizes the cut.
 - **T4**: fires when z > 2 and the 12-month log change `t4_relpb_d12` > ln(1.25) = 0.2231 (strict, from config). It restores when z < 0.5 (strict, as engine.py lines 48–51). The backtest used 0.22 (line 49 / configs.py); Atlas is measuring the difference. Uses the latest French month at or before the run month, never the nowcast.
 - **T5**: each January from 2029 to 2032, flags *watch* if A < 95% of 300,000·1.07^(t−2027) **and** A·1.05^(2033−t) < $458,112 (both strict). In January 2033 it reports the shortfall and min(shortfall, Section B) in dollars. The funding plan belongs to Phase 3.
-- **T6**: reports "step n of 10" for the calendar quarter containing the **trade date** (`run_date`; default the next NYSE trading day after asof_date). This is exactly `optimize.targets.glide_step_for_asof` (`ten_step`). Step 1 = trades in Q4 2030. A quarter-end data date gives the next quarter's step:
+- **T6**: reports Phase 3's glide position for trades on the **trade date** (`run_date`; default the next NYSE trading day after asof_date). `glide_progress` calls `optimize.targets.glide_fraction(asof_date, run_date)`; nothing is hand-computed:
+  - `fraction`: the glide fraction Phase 3 applies. Default `glide_mode = "research_monthly"` (set in `optimize/config.py`, not in thresholds.toml): a = clip((m − 33)/27, 0, 1) at the latest quarter-end month <= asof_date (m = months since 2028-01). Also `glide_mode`, `evaluated_month`, `m`.
+  - `quarter` / `of` / `quarter_label`: Phase 3's trade-quarter label (`optimize.glide_step`, the "quarter X of N" Phase 4 shows). Under research_monthly it is a label, not the fraction. `step` / `steps` / `step_label` carry the same label for `recommend/decision_log.py`.
 
-  | asof_date | run_date | step |
-  |---|---|---|
-  | 2030-08-31 | 2030-09-03 | 0 of 10 (`not_scheduled`) |
-  | 2030-09-30 | 2030-10-01 | 1 of 10 (fired, first move) |
-  | 2030-10-31 / 11-30 | Nov / Dec 2030 | 1 of 10 |
-  | 2030-12-31 | 2031-01-02 | 2 of 10 |
-  | 2032-09-30 | 2032-10-01 | 9 of 10 |
-  | 2032-12-31 | January 2033 | 10 of 10 (end mix) |
+  | asof_date | run_date | label | fraction (research_monthly) |
+  |---|---|---|---|
+  | 2030-08-31 | 2030-09-03 | quarter 0 of 10 (`not_scheduled`) | 0 |
+  | 2030-09-30 | 2030-10-01 | quarter 1 of 10 (fired) | 0 (m = 32) |
+  | 2030-12-31 | 2031-01-02 | quarter 2 of 10 | 0.074074 (2/27) |
+  | 2031-03-31 | 2031-04-01 | quarter 3 of 10 | 0.185185 (5/27) |
+  | 2032-09-30 | 2032-10-01 | quarter 9 of 10 | 0.851852 (23/27) |
+  | 2032-12-31 | January 2033 | quarter 10 of 10 | 0.962963 (26/27) |
+  | 2033-03-31 | 2033-04-01 | quarter 10 of 10 | 1.0 |
 
-  `values` carry `trade_date`. An explicit `run_date` input overrides the default (e.g. a Dec-31 trade stays in Q4).
+  An explicit `run_date` input is passed through. If `optimize` cannot be imported, the label is still filled and `fraction` is None (stated in the reason).
+  `[t6] step_convention` / `total_steps` are retired; config.py rejects them with a pointer to `glide_mode`.
 - **month_complete=False**: no rule is evaluated and state is unchanged.
 - **Missing input**: the trigger is skipped with a reason and its state is left unchanged.
 

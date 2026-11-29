@@ -12,9 +12,11 @@ The harness then replays those targets on the research return series (harness.re
 
 Profiles
   shipped        : config/thresholds.toml + optimize DEFAULTS exactly as checked in
-  research_match : same code, with the options the team already exposes set to the
-                   research conventions (T2 strict '<' shortfall, equity_adjustment_mode=backtest,
-                   t6_convention=backtest)
+  research_match : same code, with the exposed options forced to the research conventions
+                   (T2 strict '<' shortfall, equity_adjustment_mode=backtest, glide_mode=research_monthly,
+                   t6_research_eval=data_month). Since Nov 29 12:30 these are mostly the shipped defaults.
+T6 in 5-year windows: month k of the window is given to Phase 3 as the data date 2028-01+k (month-end),
+and Phase 3's own date rule (glide_fraction) decides the fraction. Full-history runs pass t6_fraction=0.
 """
 import calendar, datetime as dt, hashlib, importlib, os, sys, tomllib, copy
 import numpy as np, pandas as pd
@@ -44,7 +46,7 @@ class CheckerPipelineAdapter(CheckerAdapter):
         if profile == "research_match":
             raw = copy.deepcopy(raw); raw["t2"]["shortfall_inclusive"] = False
             raw.setdefault("resolver", {})["equity_adjustment_mode"] = "backtest"
-            ocfg = {"equity_adjustment_mode": "backtest", "t6_convention": "backtest"}
+            ocfg = {"equity_adjustment_mode": "backtest", "glide_mode": "research_monthly", "t6_research_eval": "data_month"}
         elif profile != "shipped":
             raise ValueError(profile)
         self.cfg = self.te_config.config_from_dict(raw, source_path="thresholds.toml (" + profile + ")")
@@ -80,7 +82,10 @@ class CheckerPipelineAdapter(CheckerAdapter):
             z = _num(r["t4_relpb_z"])
             if z is not None: tech = I.TechValuationInputs(z, _num(r["rel_pb"]), _num(r["rel_pb_12m_ago"]), dd)
         df = inp.research_df; i = df.index.get_loc(p)
-        win = df.iloc[max(0, i - 2):i + 1]
+        # research convention: T2 streak counters start at 0 at the start of each run (engine.run), so only
+        # months inside the run feed the 3-month window; before 3 in-run months T2 gets no momentum input.
+        i0 = df.index.get_loc(self._run_start) if getattr(self, "_run_start", None) is not None else 0
+        win = df.iloc[max(i0, i - 2):i + 1]
         mom = I.MomentumInputs(list(win["MOM"]), list(win["MKT"]), [str(x) for x in win.index]) if len(win) == 3 else None
         return as_of, I.CheckerInputs(as_of=as_of, market=market, momentum=mom, tech=tech)
 
@@ -92,8 +97,14 @@ class CheckerPipelineAdapter(CheckerAdapter):
         e = glide["end"]; o["t6_end_mix"] = {"SPMO": e[0], "QUAL": e[1], "GROWTH": e[2], "SGOV": e[3]}
         return self.opt.get_cfg(o)
 
-    def run(self, inp, policy, start, end=None, variant="spliced", months=None, glide=None):
+    def run(self, inp, policy, start, end=None, variant="spliced", months=None, glide=None, glide_source=None):
+        """glide_source: 'fraction' (default) passes t6_fraction = optimize.research_fraction(k) for window month k,
+        which is the research rule (a evaluated every month, applied at the window's real quarter-ends).
+        'dates' instead gives Phase 3 a fake data date 2028-01+k and lets its own calendar rule
+        (latest quarter-end <= data month) decide; that matches research only when the window starts in
+        Jan/Apr/Jul/Oct, because live T6 is calendar-anchored while research windows start in any month."""
         if not self.supports(policy): raise NotProvided(policy)
+        glide_source = glide_source or os.environ.get("CHECKER_GLIDE_SOURCE", "fraction")
         trig = POLICY_TRIGGERS[policy]
         rets = inp.variant(variant)
         idx = rets.loc[start:end].index
@@ -101,6 +112,7 @@ class CheckerPipelineAdapter(CheckerAdapter):
         gcfg = self._glide_cfg(glide) or self.ocfg
         R = self.te_rules
         state = None; rows = []
+        self._run_start = idx[0] if len(idx) else None
         for k, p in enumerate(idx):
             as_of, ci = self._inputs(p, inp)
             if trig:
@@ -112,13 +124,18 @@ class CheckerPipelineAdapter(CheckerAdapter):
                 changed = any(t in trig for t in res.changed)
             else:
                 t1_stage, t2_on, t4_on, changed = "normal", False, False, False
-            # T6 step: calendar rule; for 5-year windows, month k of the window is treated as 2028-01 + k
-            if glide:
-                fake = dt.date(2028 + k // 12, k % 12 + 1, 1); step = self.opt.glide_step(fake, gcfg)
+            if glide and glide_source == "fraction":
+                ts = self.opt.TriggerStates(asof_date=as_of, t1_tier=self.opt.adapters.T1_STAGE_TO_TIER[t1_stage],
+                                            t2_active=t2_on, t4_active=t4_on,
+                                            t6_fraction=float(self.opt.research_fraction(k, gcfg)))
+            elif glide:
+                fy, fm = 2028 + k // 12, k % 12 + 1
+                fake = dt.date(fy, fm, calendar.monthrange(fy, fm)[1])
+                ts = self.opt.TriggerStates(asof_date=fake, t1_tier=self.opt.adapters.T1_STAGE_TO_TIER[t1_stage],
+                                            t2_active=t2_on, t4_active=t4_on)
             else:
-                step = 0
-            ts = self.opt.TriggerStates(as_of=as_of, t1_tier=self.opt.adapters.T1_STAGE_TO_TIER[t1_stage],
-                                        t2_active=t2_on, t4_active=t4_on, t6_step=step)
+                ts = self.opt.TriggerStates(asof_date=as_of, t1_tier=self.opt.adapters.T1_STAGE_TO_TIER[t1_stage],
+                                            t2_active=t2_on, t4_active=t4_on, t6_fraction=0.0)
             w = self.opt.build_targets(ts, gcfg).sleeves
             row = {SLEEVE_TO_ASSET[s]: float(v) for s, v in w.items()}
             # research convention: the first month of a fresh run has no prior state, so it only rebalances on a
@@ -132,15 +149,13 @@ class CheckerPipelineAdapter(CheckerAdapter):
         return replay(rets, t)
 
     def glide_weights(self, m):
-        d = dt.date(2028 + m // 12, m % 12 + 1, 1)
-        w = self.opt.build_targets(self.opt.TriggerStates(as_of=d, t6_step=self.opt.glide_step(d, self.ocfg)), self.ocfg).sleeves
+        """T5 MC path: Section B rebalanced monthly to the glide (mc_t5.bw), using Phase 3's research_fraction(m)."""
+        w = self.opt.sleeves_of(self.opt.glide_weights_at(self.opt.research_fraction(m, self.ocfg), self.ocfg))
         return np.array([w["SPMO"], w["QUAL"], w["GROWTH"], w["SGOV"]])
 
     def t5_transfer(self, A, B, R):
-        cfg = self.opt.get_cfg(dict(self.ocfg_over, t5_reserve=R))
         if B <= 0: return 0.0
+        cfg = self.opt.get_cfg(dict(self.ocfg_over, t5_reserve=R))
         hold = {"SPMO": 0.10 * B, "QUAL": 0.50 * B, "SGOV": 0.35 * B, "MSFT": 0.05 * B}
-        plan = self.opt.plan_transfer(dt.date(2033, 1, 1), A, hold, {"SPMO": .10, "QUAL": .50, "SGOV": .35, "MSFT": .05}, cfg)
-        for k in ("transfer", "T", "amount", "transfer_usd"):
-            if k in plan: return float(plan[k])
-        raise KeyError(f"plan_transfer keys: {list(plan)}")
+        plan = self.opt.plan_transfer(dt.date(2033, 1, 3), A, hold, {"SPMO": .10, "QUAL": .50, "SGOV": .35, "MSFT": .05}, cfg)
+        return float(plan["transfer"])

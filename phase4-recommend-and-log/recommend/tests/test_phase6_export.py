@@ -11,7 +11,7 @@ HEADER = ("run_date,data_timestamp,triggers_fired,reason,approval_status,approve
           "section_b_value,trade_ticker,trade_side,from_weight,to_weight,amount_usd,shares,"
           "t1_sp500_dd,t1_sp500_close,t1_sma10,t1_state,t2_streak_months,t2_cum_shortfall,t2_state,t2_mv_tilt,"
           "t3_fails,t4_relpb_z,t4_relpb_d12,t4_state,t5_funding_ratio,t5_projected_gap,t6_step,"
-          "not_fired_summary,asof_date,run_id,trade_kind")
+          "not_fired_summary,asof_date,run_id,trade_kind,t6_glide_fraction")
 
 
 def _rec(log, load, name):
@@ -51,14 +51,16 @@ def test_header_and_formats(log, load, tmp_path):
     assert r0["triggers_fired"] == "T6;T2"
     assert r0["t1_sp500_dd"] == "0.041" and r0["t1_state"] == "normal"       # positive decimal drawdown
     assert r0["t2_streak_months"] == "3" and r0["t2_cum_shortfall"] == "-0.018"
-    assert r0["t2_mv_tilt"] == "-0.073"                                        # fraction, not pp
+    assert r0["t2_mv_tilt"] == "0.0701"                                        # fraction, not pp
     assert r0["t4_relpb_d12"] == "0.058269"                                    # LOG change = ln(1.06)
-    assert r0["t6_step"] == "2 of 10"
+    assert r0["t6_step"] == "2 of 10"                                          # calendar label
+    assert r0["t6_glide_fraction"] == "0.074074"                               # 2/27 actually applied
     assert r0["not_fired_summary"].startswith("Not fired: T1 (")
     for r in ra:
         assert 0 <= float(r["from_weight"]) <= 1 and 0 <= float(r["to_weight"]) <= 1   # fractions
         assert r["trade_side"] in ("BUY", "SELL") and float(r["amount_usd"]) > 0
-    assert any(r["trade_kind"] == "sweep" for r in ra)
+    assert {r["trade_kind"] for r in ra} <= {"rebalance", "sweep", "rebalance+sweep"}
+    assert any(r["trade_kind"] == "rebalance+sweep" for r in ra)
     assert rc[0]["t3_fails"] == "NWSA:2;SHOP:2"
     assert rb[0]["executed"] == "False"
 

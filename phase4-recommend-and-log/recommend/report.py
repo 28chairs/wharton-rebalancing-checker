@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .contract import RunInput
-from .reasons import fmt_w, not_fired, not_fired_line, observed_text, trigger_summary
+from .reasons import fmt_w, glide_text, not_fired, not_fired_line, observed_text, trigger_summary
 from .trades import TradePlan
 
 PP = 100.0
@@ -23,12 +23,15 @@ def fired_ids(run: RunInput) -> str:
     return ", ".join(ids) if ids else "none"
 
 
+_KIND_TAG = {"sweep": " (cash sweep)", "rebalance+sweep": " (net, incl. sweep)"}
+
+
 def target_notes(n: dict) -> list[str]:
     """Readable lines from Phase 3's notes (plain strings, or its structured fields)."""
     out: list[str] = []
     if "t2_mv_tilt_pp" in n:
-        out.append(f"T2 mean-variance tilt (logged, not used): {float(n['t2_mv_tilt_pp']):+.1f} pp, "
-                   "capped at 10 pp; the fixed 10 pp SPMO->QUAL shift is the default.")
+        out.append(f"T2 mean-variance tilt (logged, not used): {float(n['t2_mv_tilt_pp']):.1f} pp "
+                   "SPMO->QUAL (Phase 3 caps it at 0-10 pp); the fixed 10 pp SPMO->QUAL shift is the default.")
     elif isinstance(n.get("t2_mv_tilt"), dict):
         out.append(f"T2 mean-variance tilt status: {n['t2_mv_tilt'].get('status')} (logged, not used).")
     chk = n.get("checks")
@@ -53,14 +56,14 @@ def render_text(run: RunInput, plan: TradePlan) -> str:
     """Fixed-width block in the PRD Section 7 format."""
     lines = [f"Run: {run.run_date.isoformat()} (data as of {run.asof_date})  |  Section B value: "
              f"{_money(plan.section_b_value)}  |  Triggers fired: {fired_ids(run)}"]
-    lines.append(f"{'Trade':<24} {'From -> To weight':<20} {'Shares':>8} {'Amount':>14}    Reason")
+    lines.append(f"{'Trade':<28} {'From -> To weight':<20} {'Shares':>8} {'Amount':>14}    Reason")
     if plan.transfer_to_section_a:
-        lines.append(f"{'Transfer B -> A':<24} {'':<20} {'':>8} {_money(plan.transfer_to_section_a):>14}    "
+        lines.append(f"{'Transfer B -> A':<28} {'':<20} {'':>8} {_money(plan.transfer_to_section_a):>14}    "
                      f"T5: Jan 2033 one-time transfer; rest set to Phase 3 post-transfer targets")
     for t in plan.trades:
-        label = f"{'Buy' if t.side == 'BUY' else 'Sell'} {t.ticker}" + (" (cash sweep)" if t.kind == "sweep" else "")
+        label = f"{'Buy' if t.side == 'BUY' else 'Sell'} {t.ticker}" + _KIND_TAG.get(t.kind, "")
         wts = "%s -> %s" % fmt_w(t.from_weight, t.to_weight)
-        lines.append(f"{label:<24} {wts:<20} {_shares(t.shares):>8} {_money(t.amount):>14}    {t.reason}")
+        lines.append(f"{label:<28} {wts:<20} {_shares(t.shares):>8} {_money(t.amount):>14}    {t.reason}")
     if not plan.trades:
         lines.append(plan.no_trade_reason or "No trades: holdings already at target after share rounding.")
     if plan.transfer_to_section_a:
@@ -97,7 +100,7 @@ def render_markdown(run: RunInput, plan: TradePlan, run_id: str = "", status: st
         md.append("| Trade | From -> To weight | Shares | Price | Amount | Reason |")
         md.append("|---|---|---:|---:|---:|---|")
         for t in plan.trades:
-            label = f"{'Buy' if t.side == 'BUY' else 'Sell'} {t.ticker}" + (" (cash sweep)" if t.kind == "sweep" else "")
+            label = f"{'Buy' if t.side == 'BUY' else 'Sell'} {t.ticker}" + _KIND_TAG.get(t.kind, "")
             md.append(f"| {label} | {'%s -> %s' % fmt_w(t.from_weight, t.to_weight)} | "
                       f"{_shares(t.shares)} | {_money(t.price)} | {_money(t.amount)} | "
                       f"{t.reason.replace('|', '/')} |")
@@ -107,12 +110,24 @@ def render_markdown(run: RunInput, plan: TradePlan, run_id: str = "", status: st
                   f"({plan.residual_cash_weight * PP:.2f}% of Section B)")
         sw = plan.sweep
         md.append("")
-        if sw:
+        if sw and sw.kind == "sweep":
             md.append(f"Cash sweep: {_money(plan.residual_before_sweep)} left after whole-share rounding; "
                       f"{_shares(sw.shares)} {sw.ticker} bought ({_money(sw.amount)}).")
+        elif sw:
+            md.append(f"Cash sweep: {_money(plan.residual_before_sweep)} left after whole-share rounding adds "
+                      f"{_shares(plan.sweep_shares)} {sw.ticker}, netted into the one {sw.ticker} trade "
+                      f"({sw.side.lower()} {_shares(sw.shares)}), so {sw.ticker} is never both sold and bought.")
+        elif plan.sweep_note:
+            md.append(f"Cash sweep: {plan.sweep_note}; the cash stays uninvested.")
+        elif plan.sweep_to and plan.sweep_shares:
+            md.append(f"Cash sweep: {_money(plan.residual_before_sweep)} left over exactly offsets the "
+                      f"{plan.sweep_to} rebalance sale, so no {plan.sweep_to} trade is needed.")
         elif plan.sweep_to:
             md.append(f"Cash sweep into {plan.sweep_to}: none ({_money(plan.residual_before_sweep)} left over is "
                       f"below one share or the {_money(plan.min_trade_usd)} minimum).")
+        if plan.forced_small:
+            md.append(f"Kept although under the {_money(plan.min_trade_usd)} minimum, because the T5 transfer "
+                      f"needs the cash: {', '.join(plan.forced_small)}.")
         md.append(f"Settings: {'fractional' if any(not float(t.shares).is_integer() for t in plan.trades) else 'whole'} "
                   f"shares · minimum trade {_money(plan.min_trade_usd)} · sweep to {plan.sweep_to or 'off'}.")
     else:
@@ -131,10 +146,10 @@ def render_markdown(run: RunInput, plan: TradePlan, run_id: str = "", status: st
 
     tg = run.targets
     if tg.base == "glide" and tg.glide_step:
-        md.append("## Glide step")
+        md.append("## Glide path")
         md.append("")
-        md.append(f"T6: quarter {tg.glide_step.get('quarter')} of {tg.glide_step.get('of', 9)} toward "
-                  "SPMO 10 / QUAL 50 / growth 5 / SGOV 35 by January 2033.")
+        md.append(f"T6: {glide_text(tg.glide_step)}. The starting IPS mix is SPMO 35 / QUAL 40 / "
+                  "SGOV 5 / growth 20.")
         md.append("")
 
     md.append("## Triggers")

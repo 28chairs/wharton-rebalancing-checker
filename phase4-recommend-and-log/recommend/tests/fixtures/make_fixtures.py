@@ -9,9 +9,16 @@ data/yf_close.csv on 2026-11-27; holdings and trigger values are hypothetical.
 """
 import json
 import math
+import sys
+from datetime import date
 from pathlib import Path
 
 HERE = Path(__file__).parent
+sys.path.insert(0, str(HERE.parents[2]))  # checker/ (for Roy's optimize package)
+from optimize.adapters import to_phase4_targets  # noqa: E402
+from optimize.schema import MVInputs, TriggerStates  # noqa: E402
+from optimize.targets import build_targets  # noqa: E402
+from optimize.transfer import plan_transfer  # noqa: E402
 PRICES = {  # yf_close.csv, 2026-11-27 close
     "SPMO": 124.00, "QUAL": 54.67, "SGOV": 100.71, "MSFT": 492.85, "AVGO": 312.34,
     "TSM": 353.34, "ANET": 174.73, "ADBE": 234.79, "NWSA": 26.30, "ADSK": 251.88,
@@ -29,7 +36,7 @@ COND = {
     "T3": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
     "T4": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
     "T5": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
-    "T6": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
+    "T6": "From Q4 2030, linear glide to 10/50/5/35 by Jan 2033 (Phase 3 sets the fraction applied)",
 }
 
 
@@ -51,7 +58,7 @@ def drifted(total, core, sleeve_scale=1.0):
 
 
 def glide(q, of=10):
-    """Phase 3 default `ten_step` glide (optimize/README.md): 2030 Q4 = 1/10 ... Jan 2033 = 10/10."""
+    """Quarterly-steps glide weights at step q/of. Used only to build fixture holdings; targets come from phase3()."""
     f = q / of
     w = {"SPMO": 0.35 + (FINAL["SPMO"] - 0.35) * f, "QUAL": 0.40 + (FINAL["QUAL"] - 0.40) * f,
          "SGOV": 0.05 + (FINAL["SGOV"] - 0.05) * f}
@@ -59,6 +66,19 @@ def glide(q, of=10):
     for k in SLEEVE:
         w[k] = IPS[k] / 0.20 * g
     return w
+
+
+def phase3(asof, run, holdings_usd=None, section_a=None, **states):
+    """Targets straight from Roy's Phase 3 (default glide_mode research_monthly):
+    build_targets -> to_phase4_targets, plus plan_transfer for a T5 run."""
+    a, r = date.fromisoformat(asof), date.fromisoformat(run)
+    res = build_targets(TriggerStates(asof_date=a, run_date=r, **states))
+    plan = None
+    if holdings_usd is not None:
+        plan = plan_transfer(r, section_a, holdings_usd, dict(res.weights), asof_date=a)
+    t = to_phase4_targets(res, plan)
+    assert abs(sum(t["weights"].values()) - 1) < 1e-9, sum(t["weights"].values())
+    return t
 
 
 def rnd(w):
@@ -82,11 +102,12 @@ def write(name, d):
     (HERE / f"{name}.json").write_text(json.dumps(d, indent=2) + "\n")
 
 
-# A) Quarter start 2031-01-02 (ten-step glide, step 2 of 10): T6 glide quarter 2 of 9 + T2 momentum shift (mirrors PRD Section 7 example)
-base = base_a = glide(2)  # 2031-01-01 row of the README table: 11/42/30/17
-target = target_a = dict(base)
-target["SPMO"] -= 0.10
-target["QUAL"] += 0.10
+# A) Quarter start 2031-01-02 (glide quarter 2 of 10; research fraction 2/27) + T2 momentum shift
+#    (mirrors PRD Section 7 example). Phase 3: base 33.15/40.74/7.22/18.89 -> T2 23.15/50.74/7.22/18.89.
+# Synthetic 36-month SPMO/QUAL returns so Phase 3 logs a T2 mean-variance tilt (log only; ~7 pp).
+MV = MVInputs(spmo=[0.0083 + 0.04 * math.sin(i * 1.3) for i in range(36)],
+              qual=[0.009 + 0.02 * math.sin(i * 0.7 + 2.0) for i in range(36)])
+targets_a = phase3("2030-12-31", "2031-01-02", t2_active=True, t2_mv=MV)
 total = 212_400.0
 write("quarterly_t6_t2", {
     "asof_date": "2030-12-31", "run_date": "2031-01-02", "data_timestamp": "2030-12-31T16:00:00-05:00", "run_type": "quarterly",
@@ -103,11 +124,7 @@ write("quarterly_t6_t2", {
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "fired", {"step": 2, "steps": 10, "step_label": "2 of 10"}),
     ],
-    "targets": {"weights": rnd(target), "base": "glide", "base_weights": rnd(base),
-                "glide_step": {"quarter": 2, "of": 10},
-                "adjustments": [{"trigger": "T2", "ticker": "SPMO", "delta": -0.10, "note": "fixed 10 pp shift"},
-                                {"trigger": "T2", "ticker": "QUAL", "delta": 0.10, "note": "fixed 10 pp shift"}],
-                "notes": {"t2_mv_tilt_pp": -7.3, "checks": {"ok": True, "violations": []}, "notes": []}},
+    "targets": targets_a,
 })
 
 # B) Quarter-end 2029-03-30, no trigger fired: plain quarterly rebalance back to IPS targets
@@ -191,12 +208,17 @@ write("event_t1_defend", {
 })
 
 # F) January 2033: T5 transfer at the end of the glide path. Targets are Phase 3's post-transfer
-#    end mix (10/50/5/35), applied by Phase 4 to the remaining Section B value.
+#    weights at research fraction 26/27 (10.93/49.63/33.89/5.56, not the full 10/50/35/5 end mix),
+#    applied by Phase 4 to the remaining Section B value. Holdings were built at the old full end mix.
 base = glide(10)
 total = 248_000.0
 hold = holdings({k: total * v * 0.996 for k, v in base.items()}, 300.0)
 V = sum(p["shares"] * p["price"] for p in hold["positions"].values()) + hold["cash"]
-T = 41_250.0
+A_2033 = 416_862.0
+targets_f = phase3("2032-12-31", "2033-01-03",
+                   {k: p["shares"] * p["price"] for k, p in hold["positions"].items()}, A_2033)
+T = targets_f["transfer_to_section_a"]
+assert abs(T - 41_250.0) < 1e-6, T  # R 458,112 - A 416,862
 write("jan2033_t5_transfer", {
     "asof_date": "2032-12-31", "run_date": "2033-01-03", "data_timestamp": "2032-12-31T16:00:00-05:00", "run_type": "quarterly",
     "section_a_value": 416_862.0,
@@ -210,9 +232,7 @@ write("jan2033_t5_transfer", {
                              "reserve": 458112.0, "shortfall": T, "transfer": T}),
         trig("T6", "fired", {"step": 10, "steps": 10, "step_label": "10 of 10"}),
     ],
-    "targets": {"weights": rnd(base), "base": "glide", "base_weights": rnd(base),
-                "glide_step": {"quarter": 10, "of": 10}, "transfer_to_section_a": T,
-                "adjustments": [], "notes": {"t5_transfer": {"transfer": T, "shortfall": T, "fully_funded": True}}},
+    "targets": targets_f,
 })
 # G) Month-end 2030-02-28: T1 released (S&P back above 10-month MA) -> redeploy SGOV to target
 write("monthly_t1_redeploy", {
@@ -243,7 +263,6 @@ write("monthly_active_hold", {
         trig("T5", "not_scheduled", {}, reason="T5 not checked: runs each January from 2029 to 2033."),
         trig("T6", "active", {"step": 2, "steps": 10, "step_label": "2 of 10"}),
     ],
-    "targets": {"weights": rnd(target_a), "base": "glide", "base_weights": rnd(base_a),
-                "glide_step": {"quarter": 2, "of": 10}, "adjustments": []},
+    "targets": phase3("2031-02-28", "2031-03-03", t2_active=True),  # off-cycle: keeps the Dec 2030 value
 })
 print("fixtures written to", HERE)

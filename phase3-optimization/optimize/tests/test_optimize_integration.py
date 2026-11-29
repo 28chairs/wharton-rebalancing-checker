@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from optimize import (DEFAULTS, phase4_run_fields, sleeves_of, SHARED_CONFIG_PATH, TriggerStates, build_targets, get_cfg,
+from optimize import (DEFAULTS, check_weights, phase4_run_fields, sleeves_of, SHARED_CONFIG_PATH, TriggerStates, build_targets, get_cfg,
                       plan_transfer, shared_overrides, states_from_engine, to_phase4_targets)
 from optimize.config import BASE_TARGETS
 
@@ -174,14 +174,12 @@ def test_phase4_contract_accepts_our_targets_quarterly():
     assert build_targets(TriggerStates(asof_date=asof, t2_active=True)).weights == A(r.weights)
 
 
-def test_phase4_fixture_still_on_quarterly_steps_values():
-    # Jimmy's fixture predates the research_monthly default (2026-11-29 12:23); it matches the
-    # quarterly_steps switch, not the new default. Expected divergence, reported, not edited.
+def test_phase4_fixture_matches_research_default():
+    # Jimmy regenerated his fixtures in research_monthly (12:35): exact match with the default.
     d = _fixture("quarterly_t6_t2.json")
-    if d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2, abs=1e-6):
-        return                                         # fixture updated to the new default
-    assert d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2_QS, abs=1e-6)
-    assert d["targets"]["glide_step"] == {"quarter": 2, "of": 10}
+    assert d["targets"]["weights"] == A(EXPECTED_2031_01_02_T2, abs=1e-6)
+    gs = d["targets"]["glide_step"]
+    assert (gs["quarter"], gs["of"]) == (2, 10) and gs["fraction"] == A(2 / 27)
 
 
 def test_phase4_contract_accepts_our_jan2033_transfer():
@@ -225,39 +223,81 @@ def test_states_from_engine_t3_action_and_rereview():
         states_from_engine(e)
 
 
-# Fixtures whose targets sit on the glide and therefore change under the research_monthly default.
-GLIDE_FIXTURES = {"quarterly_t6_t2.json", "monthly_active_hold.json", "jan2033_t5_transfer.json"}
+GROWTH_BASE = {"MSFT": 0.03, "AVGO": 0.025, "TSM": 0.025, "ANET": 0.02, "ADBE": 0.025, "NWSA": 0.015,
+               "ADSK": 0.015, "SHOP": 0.015, "FIG": 0.01, "SCHL": 0.01, "DUOL": 0.01}   # PRD §2
+
+
+def _w(spmo, qual, sgov, g=1.0, **names):
+    """Name-level weights: ETF weights, growth names at PRD §2 x g, then per-name overrides."""
+    return {"SPMO": spmo, "QUAL": qual, "SGOV": sgov, **{n: v * g for n, v in GROWTH_BASE.items()}, **names}
+
+
+# quarterly_steps (10 equal steps) expected weights for each Phase 4 fixture's trigger states and
+# dates, kept here (Jimmy's files are built in the research_monthly default). Derivations:
+K1 = 0.65 / 0.95                                   # T1 tier 1: SGOV 5 -> 35, equities x 0.65/0.95
+QS_EXPECTED = {
+    "event_t1_defend.json": _w(0.35 * K1, 0.40 * K1, 0.35, K1),         # pre-glide + T1 tier 1
+    "jan2033_t5_transfer.json": _w(0.10, 0.50, 0.35, 0.25),            # 10/10 = 10/50/5/35 exactly
+    "monthly_active_hold.json": _w(0.20, 0.52, 0.11, 0.85),            # 2/10 (30/42/17/11) + T2 10 pts
+    "monthly_no_signal.json": _w(0.35, 0.40, 0.05),                    # base
+    "monthly_t1_redeploy.json": _w(0.35, 0.40, 0.05),                  # base (T1 redeployed)
+    "quarterly_no_signal.json": _w(0.35, 0.40, 0.05),                  # base
+    "quarterly_t3.json": _w(0.35, 0.415, 0.05, NWSA=0.0075, SHOP=0.0075),  # T3 halves NWSA, SHOP -> QUAL
+    "quarterly_t6_t2.json": _w(0.20, 0.52, 0.11, 0.85),                # 2/10 + T2 10 pts
+}
+
+
+def _fixture_states(d):
+    from optimize import T3Name
+    trig = {(x.get("id") or x.get("trigger")).upper(): x for x in d["triggers"]}
+    on = lambda k: trig.get(k, {}).get("status") in ("fired", "active")
+    tw = d["targets"]["weights"]
+    t1 = (2 if tw["SGOV"] >= 0.5 - 1e-9 else 1) if on("T1") else 0
+    t3 = {a["ticker"]: T3Name(2, True) for a in d["targets"].get("adjustments", [])
+          if a["trigger"] == "T3" and a["delta"] < 0}
+    asof = d.get("asof_date") or d["data_timestamp"][:10]
+    return TriggerStates(asof_date=date.fromisoformat(asof), run_date=date.fromisoformat(d["run_date"]),
+                         t1_tier=t1, t2_active=on("T2"), t4_active=on("T4"), t3=t3)
+
+
+def _all_fixtures():
+    import glob
+    files = sorted(glob.glob(str(ROOT / "recommend" / "tests" / "fixtures" / "*.json")))
+    if not files:
+        pytest.skip("no Phase 4 fixtures")
+    return [(Path(f).name, json.loads(Path(f).read_text())) for f in files]
+
+
+def test_qs_expected_table_is_self_consistent():
+    for name, w in QS_EXPECTED.items():
+        assert sum(w.values()) == A(1.0), name
+        assert check_weights(w)["ok"], name
 
 
 @pytest.mark.parametrize("mode", ["backtest", "prd_literal"])
 @pytest.mark.parametrize("gmode", ["research_monthly", "quarterly_steps"])
 def test_all_phase4_fixtures_reproduced(mode, gmode):
-    """Rebuild every recommend/ fixture's target weights from its trigger statuses and dates.
-    None has T1 and T2 active together, so the T1-order mode does not move them. Under
-    quarterly_steps (the glide the fixtures were built with) all match; under research_monthly
-    exactly the glide fixtures differ."""
-    import glob
-    from optimize import T3Name
-    files = sorted(glob.glob(str(ROOT / "recommend" / "tests" / "fixtures" / "*.json")))
-    if not files:
-        pytest.skip("no Phase 4 fixtures")
-    for f in files:
-        d = json.loads(Path(f).read_text())
-        trig = {(x.get("id") or x.get("trigger")).upper(): x for x in d["triggers"]}
-        on = lambda k: trig.get(k, {}).get("status") in ("fired", "active")
-        tw = d["targets"]["weights"]
-        t1 = (2 if tw["SGOV"] >= 0.5 - 1e-9 else 1) if on("T1") else 0
-        t3 = {a["ticker"]: T3Name(2, True) for a in d["targets"].get("adjustments", [])
-              if a["trigger"] == "T3" and a["delta"] < 0}
-        asof = d.get("asof_date") or d["data_timestamp"][:10]
-        st = TriggerStates(asof_date=date.fromisoformat(asof), run_date=date.fromisoformat(d["run_date"]),
-                           t1_tier=t1, t2_active=on("T2"), t4_active=on("T4"), t3=t3)
-        assert not (st.t1_tier and st.t2_active), f"{f}: T1+T2 fixture - mode would matter"
+    """research_monthly (default): rebuild every recommend/ fixture from its trigger statuses and
+    dates and match Jimmy's file exactly (he builds them with build_targets -> to_phase4_targets).
+    quarterly_steps: may differ from his files; checked against QS_EXPECTED above.
+    None has T1 and T2 active together, so the T1-order mode does not move them."""
+    fixtures = _all_fixtures()
+    assert {n for n, _ in fixtures} == set(QS_EXPECTED), "fixture set changed: update QS_EXPECTED"
+    for name, d in fixtures:
+        st = _fixture_states(d)
+        assert not (st.t1_tier and st.t2_active), f"{name}: T1+T2 fixture - mode would matter"
         r = build_targets(st, {"equity_adjustment_mode": mode, "glide_mode": gmode})
-        same = r.weights == A(tw, abs=1e-6)
-        if gmode == "research_monthly" and Path(f).name in GLIDE_FIXTURES:
-            # known divergence until Jimmy regenerates: the fixture must then still be the quarterly_steps answer
-            assert same or build_targets(st, {"equity_adjustment_mode": mode, "glide_mode": "quarterly_steps"}
-                                         ).weights == A(tw, abs=1e-6), Path(f).name
+        if gmode == "research_monthly":
+            assert r.weights == A(d["targets"]["weights"], abs=1e-6), name
         else:
-            assert same, Path(f).name
+            assert r.weights == A(QS_EXPECTED[name], abs=1e-12), name
+
+
+def test_phase4_fixture_glide_step_carries_research_fraction():
+    for name, d in _all_fixtures():
+        gs = d["targets"].get("glide_step")
+        if gs:
+            r = build_targets(_fixture_states(d))
+            assert (gs["quarter"], gs["of"]) == (r.glide["quarter"], r.glide["of"]), name
+            assert gs.get("fraction") == A(r.glide["fraction"]), name
+

@@ -1,13 +1,13 @@
 scenario,reserve_yield,reserve,policy,P_A_alone,P_funded_with_B,C_P10,C_median
-historical 2007-07..2026-09 bootstrap,0.02,458112,no earmark (transfer at 2033 only),0.7468,0.9425,66623.07572346907,419767.349877954
-historical 2007-07..2026-09 bootstrap,0.02,458112,T5 earmark (FR<0.95 & projected shortfall),0.7468,0.9346,47662.5881825311,412298.82474743214
-historical 2007-07..2026-09 bootstrap,0.025,448543,no earmark (transfer at 2033 only),0.761,0.948,76191.63457956251,429335.90873404744
-historical 2007-07..2026-09 bootstrap,0.025,448543,T5 earmark (FR<0.95 & projected shortfall),0.761,0.9409,57264.94011475377,422310.01711299305
-historical 2007-07..2026-09 bootstrap,0.03,439305,no earmark (transfer at 2033 only),0.7755,0.9524,85429.46494786789,438573.7391023529
-historical 2007-07..2026-09 bootstrap,0.03,439305,T5 earmark (FR<0.95 & projected shortfall),0.7755,0.9467,66461.86275981541,431992.7177003885
-haircut: equity returns -3%/yr,0.02,458112,no earmark (transfer at 2033 only),0.5977,0.8867,1.4551915228366852e-11,287366.92834230786
-haircut: equity returns -3%/yr,0.02,458112,T5 earmark (FR<0.95 & projected shortfall),0.5977,0.8769,0.0,276009.06908478244
-haircut: equity returns -3%/yr,0.025,448543,no earmark (transfer at 2033 only),0.6191,0.8957,2.9103830456733704e-11,296935.4871984013
-haircut: equity returns -3%/yr,0.025,448543,T5 earmark (FR<0.95 & projected shortfall),0.6191,0.8869,1.4551915228366852e-11,286215.5542769812
-haircut: equity returns -3%/yr,0.03,439305,no earmark (transfer at 2033 only),0.639,0.9047,5345.198944581529,306173.31756670674
-haircut: equity returns -3%/yr,0.03,439305,T5 earmark (FR<0.95 & projected shortfall),0.639,0.8978,2.9103830456733704e-11,296252.07655735034
+historical 2007-07..2026-09 bootstrap,0.02,458112,no earmark (transfer at 2033 only),0.7468,0.9424,66503.85732707815,418470.4652836474
+historical 2007-07..2026-09 bootstrap,0.02,458112,T5 earmark (FR<0.95 & projected shortfall),0.7468,0.9348,48037.20817185127,411076.195126002
+historical 2007-07..2026-09 bootstrap,0.025,448543,no earmark (transfer at 2033 only),0.761,0.9477,76072.41618317159,428039.02413974085
+historical 2007-07..2026-09 bootstrap,0.025,448543,T5 earmark (FR<0.95 & projected shortfall),0.761,0.9408,57636.976519545155,421084.85001743044
+historical 2007-07..2026-09 bootstrap,0.03,439305,no earmark (transfer at 2033 only),0.7755,0.9524,85310.24655147697,437276.8545080463
+historical 2007-07..2026-09 bootstrap,0.03,439305,T5 earmark (FR<0.95 & projected shortfall),0.7755,0.9469,66340.15053569213,430903.0276981641
+haircut: equity returns -3%/yr,0.02,458112,no earmark (transfer at 2033 only),0.5977,0.8866,1.4551915228366852e-11,286793.22148525715
+haircut: equity returns -3%/yr,0.02,458112,T5 earmark (FR<0.95 & projected shortfall),0.5977,0.877,0.0,275491.1162899686
+haircut: equity returns -3%/yr,0.025,448543,no earmark (transfer at 2033 only),0.6191,0.8953,2.9103830456733704e-11,296361.7803413506
+haircut: equity returns -3%/yr,0.025,448543,T5 earmark (FR<0.95 & projected shortfall),0.6191,0.8872,1.4551915228366852e-11,286161.44083983847
+haircut: equity returns -3%/yr,0.03,439305,no earmark (transfer at 2033 only),0.639,0.9046,5216.0702044165255,305599.6107096559
+haircut: equity returns -3%/yr,0.03,439305,T5 earmark (FR<0.95 & projected shortfall),0.639,0.8977,2.9103830456733704e-11,295734.87897887715

@@ -18,7 +18,7 @@ Run the tests: `cd /workspace/wharton/checker && python3 -m pytest optimize/test
 | `transfer.py` | T5: `reserve_required`, `path_value`, `project_reserve` (January watch, 2029–2032), `plan_transfer` (January 2033 only). |
 | `checks.py` | `check_weights`: weights sum to 100%, no negatives, no leverage, each sleeve name ≤ 3%. |
 | `run_e2e.py` | End-to-end smoke run on real data: Phase 1 `store/` + `snapshots/latest/` → Nova's `evaluate` → `states_from_engine` → `build_targets` → `check_weights`. Run `python3 -m optimize.run_e2e`; it writes `optimize/e2e_run_<asof>.json`. |
-| `tests/` | 137 tests; `test_optimize_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_optimize_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
+| `tests/` | 139 tests; `test_optimize_dates.py` covers the date convention. `test_optimize.py` covers the math. `test_optimize_integration.py` covers the shared toml, Nova's real `EngineState`, and Jimmy's real `RunInput` validation using his fixtures. |
 
 ## Interface and ownership (coordinator decision, 2026-11-29)
 - **Phase 3 is the single source of Section B target weights.** Every target weight that Phase 4 turns into trades, and that Phase 5/6 report, comes from `build_targets` (plus `plan_transfer` for the T5 dollars). No other phase computes or adjusts target weights. Phase 2's `trigger_engine/resolver.py` only orders and labels fired triggers, and Phase 4's `targets_from_engine_resolution` fallback should not be used for real runs.
@@ -124,8 +124,8 @@ A/B before and after, `fully_funded`, and `uncovered`. It raises an error unless
    - **Formula:** a = clip((m − 33) / 27, 0, 1), where m counts months since **January 2028** (month 0 = 2028-01, the Section B deposit). Month 33 = Oct 2030 (the T6 start). Month 60 = Jan 2033 (the T6 end). Sources: `backtest/results2.py` `glide_fn` uses `a = (i − sm)/(60 − sm)` with `sm = 33`, where `i` is the month index of a 60-month window starting at month 0; `mc_t5.py` uses `bw(m)`, "B month 0..59; glide start month 33". In code: start and end months are derived from `t6_start`/`t6_end`, so the toml dates and Atlas's glide variants still apply.
    - **Evaluation date (matches engine.py):** `run()` computes `tw = glide(i)` at the **close of month i** and rebalances at that same close when `per.month in (3, 6, 9, 12)`. The quarter-end rebalances are therefore at m = 35, 38, …, 59, i.e. the Dec/Mar/Jun/Sep closes. Here m is the latest quarter-end month on or before `asof_date` (the data date). The checker's trade on `run_date`, the next trading day, gets that value. With only a `run_date`, the data month is the month before it.
    - **Quarter-end only:** an off-cycle run (a non-quarter-end `asof_date`, e.g. a T1 event at the end of January) keeps the last quarter-end value. This is a deliberate difference from engine.py, which uses `glide(i)` for the event month too, so up to 2/27 more. Per the coordinator, the checker trades the glide quarterly.
-   - **January 2033 is NOT exactly 10/50/5/35 under the research formula.** The Jan 2033 trade follows the Dec 2032 close, m = 59, so a = 26/27 = 0.9630. That gives SPMO 10.93 / QUAL 49.63 / growth 5.56 / SGOV 33.89. The research reaches a = 1 only at m = 60 (the Jan 2033 close), which its 60-month windows (months 0–59) never trade. So the research itself never holds the full end mix either. **This is not forced.** `build_targets` adds a note ("end mix 10/50/5/35 not fully reached"), and the full mix arrives with the next quarter-end trade (asof 2033-03-31). Coordinator decision needed. Options:
-     - (a) accept 26/27, which matches the research exactly;
+   - **January 2033 is NOT exactly 10/50/5/35 under the research formula.** The Jan 2033 trade follows the Dec 2032 close, m = 59, so a = 26/27 = 0.9630. That gives SPMO 10.93 / QUAL 49.63 / growth 5.56 / SGOV 33.89. The research reaches a = 1 only at m = 60 (the Jan 2033 close), which its 60-month windows (months 0–59) never trade. So the research itself never holds the full end mix either. **Decision (coordinator, 2026-11-29 12:35): option (a). The January 2033 trade stays at 26/27, unforced**, which matches the research exactly. `build_targets` adds a note ("end mix 10/50/5/35 not fully reached"), and the full mix arrives with the next quarter-end trade (asof 2033-03-31). The options considered were:
+     - (a) accept 26/27, which matches the research exactly (**chosen**);
      - (b) switch `t6_research_eval = "trade_month"`: m = the trade quarter's first month, so Jan 2033 → m = 60 → exactly 1.0, but every trade runs 1/27 ahead of the research (Jan 2031 = 3/27);
      - (c) `glide_mode = "quarterly_steps"`.
    - **Switch `quarterly_steps`** (was `t6_convention = "ten_step"`): 10 equal steps, 2030Q4 = 1/10 … Jan 2033 = 10/10 exactly.
@@ -150,11 +150,11 @@ A/B before and after, `fully_funded`, and `uncovered`. It raises an error unless
    | 2032-12-31 | 2033-01-03 | 59 | 26/27 = 0.9630 | 10.93 / 49.63 / 5.56 / 33.89 | 1.00 | 1.0000 |
    | 2033-03-31 | 2033-04-01 | 62 | 1 | 10.00 / 50.00 / 5.00 / 35.00 | 1.00 | 1.0000 |
 
-   **Jimmy's fixtures that change under the new default** (all others are unchanged; none has T1 and T2 together):
+   **Jimmy's fixtures that changed under the new default.** He regenerated all 8 at 12:35 with `build_targets` → `to_phase4_targets` in research_monthly. `test_all_phase4_fixtures_reproduced` now requires research_monthly to match his files exactly. Under `quarterly_steps` it checks our own `QS_EXPECTED` table in the test code instead. Old (quarterly) → new (research) values (none has T1 and T2 together):
    - `quarterly_t6_t2.json` (asof 2030-12-31, run 2031-01-02, T2): SPMO 20.00 → 23.15, QUAL 52.00 → 50.74, SGOV 11.00 → 7.22, growth 17.00 → 18.89 (MSFT 2.55 → 2.833, AVGO/TSM/ADBE 2.125 → 2.361, ANET 1.70 → 1.889, NWSA/ADSK/SHOP 1.275 → 1.417, FIG/SCHL/DUOL 0.85 → 0.944). Base (pre-T2) 30/42/17/11 → 33.15/40.74/18.89/7.22.
    - `monthly_active_hold.json` (asof 2031-02-28, run 2031-03-03, T2): the same weights as above (off-cycle, keeps the Dec 2030 value).
    - `jan2033_t5_transfer.json` (asof 2032-12-31, run 2033-01-03): 10/50/5/35 → SPMO 10.93, QUAL 49.63, growth 5.56, SGOV 33.89 (MSFT 0.75 → 0.833, AVGO/TSM/ADBE 0.625 → 0.694, ANET 0.50 → 0.556, NWSA/ADSK/SHOP 0.375 → 0.417, FIG/SCHL/DUOL 0.25 → 0.278). The transfer amount itself does not depend on the weights; the SGOV-first funding amount available changes with SGOV.
-   - `glide_step` in all three gains `fraction` (quarter/of unchanged). Jimmy's contract accepts our new targets for both fixtures with no warnings.
+   - `glide_step` in all three gains `fraction` (quarter/of unchanged). Jimmy's contract accepts our targets with no warnings.
 
 3. **T4 while the glide is running:** the trim is 50% of the current growth weight, not a fixed 10-point cut.
 4. **T3 when all 3 tests fail:** optimized-triggers.md says to exit, but the PRD says to halve. The PRD wins, and this matches thresholds.toml `cut_fraction_all_three_fail = 0.5`.
@@ -181,8 +181,7 @@ A/B before and after, `fully_funded`, and `uncovered`. It raises an error unless
 - **Targets:** NWSA and SHOP are **not cut**, because no person has confirmed them (PRD §4 T3 gate); a note is logged for each. The result is the PRD §2 base, SPMO 35 / QUAL 40 / growth 20 / SGOV 5. **The weight checks pass.**
 
 ## Open items
-- **Jan 2033 = 26/27, not 10/50/5/35, under the research formula** (assumption 2). A coordinator decision is needed: accept it, use `t6_research_eval = "trade_month"`, or use `quarterly_steps`.
-- **Phase 4 (Jimmy):** three fixtures carry the old quarterly-steps weights (listed in assumption 2). His reason text "glide step X of 10" should use `glide_step.fraction`.
+- **Phase 4 (Jimmy):** fixtures regenerated to research_monthly (12:35) and matched. His reason text "glide step X of 10" should use `glide_step.fraction`.
 - **Phase 2 (Nova):** `glide_progress` is now keyed off the trade date and matches our label. Its T6 reason text says "step X of 10", which in research_monthly is not the fraction applied. `[t6] step_convention = "ten_step"` is not read by Phase 3.
 - **Phase 5 (Atlas):** `validation/harness/checker_adapter.py` passes `t6_convention`, which now raises with the new name. It also passes `t6_step` from `glide_step`, which raises in research_monthly. It should pass nothing (dates) or `t6_fraction`. `glide_weights(m)` for the MC can use `research_fraction(m)`.
 - Off-cycle runs keep the last quarter-end glide value; engine.py would use that month's value (up to 2/27 more).

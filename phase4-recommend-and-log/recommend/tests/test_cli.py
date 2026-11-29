@@ -40,7 +40,7 @@ def test_cli_settings_flags(tmp_path, capsys):
     fx = str(FIXTURES / "quarterly_no_signal.json")
     assert main(["--log", str(tmp_path / "l"), "run", "--input", fx, "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "Buy SGOV (cash sweep)" in out and "Buy FIG" not in out          # $100 min skips the $35 FIG buy
+    assert "Buy SGOV (net, incl. sweep)" in out and "Buy FIG" not in out    # $100 min skips the $35 FIG buy
     assert main(["--log", str(tmp_path / "l"), "run", "--input", fx, "--dry-run",
                  "--no-sweep", "--min-trade", "0"]) == 0
     out = capsys.readouterr().out

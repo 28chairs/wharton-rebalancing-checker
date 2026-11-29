@@ -316,7 +316,7 @@ PHASE6_COLUMNS = [
     "t6_step",
     "not_fired_summary",
     # extra columns (allowed by the schema, passed through)
-    "asof_date", "run_id", "trade_kind",
+    "asof_date", "run_id", "trade_kind", "t6_glide_fraction",
 ]
 
 
@@ -363,6 +363,9 @@ def _phase6_run_fields(r: dict) -> dict:
         "t5_funding_ratio": _blank(o["T5"].get("funded_ratio")),
         "t5_projected_gap": _blank(o["T5"].get("projected_gap")),
         "t6_step": t6,
+        # Phase 3 glide_step.fraction: the share of the IPS -> end-mix move applied (blank if not given)
+        "t6_glide_fraction": ("" if t6 == "" or gs.get("fraction") is None
+                              else round(float(gs["fraction"]), 6)),
         "not_fired_summary": r.get("not_fired_summary", ""),
         "asof_date": r.get("asof_date") or "",
         "run_id": r["run_id"],

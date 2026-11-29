@@ -26,7 +26,7 @@ def test_prd_values_loaded(cfg):
     assert cfg.t5.reserve == 458112.0 and cfg.t5.watch_funded_ratio == 0.95
     assert cfg.t5.growth_path_rate == 0.07 and cfg.t5.projection_rate == 0.05
     assert cfg.t6.start.isoformat() == "2030-10-01" and cfg.t6.end.isoformat() == "2033-01-01"
-    assert cfg.t6.total_steps == 10 and cfg.t6.step_convention == "ten_step"
+    assert cfg.t6.steps == 9                       # quarters from start to end
     assert cfg.t6.end_weights == {"SPMO": 0.10, "QUAL": 0.50, "GROWTH": 0.05, "SGOV": 0.35}
     assert cfg.resolver.priority == ("T5", "T6", "T1", "T4", "T2", "T3")
 
@@ -36,7 +36,7 @@ def test_decisions_recorded_no_open_todos():
     assert "TODO" not in text
     for key in ("allow_same_month_redeploy", "allow_deescalation", "shortfall_inclusive", "shortfall_aggregation",
                 "cut_fraction_all_three_fail", "manual_clear_only_at_quarter_end", "rel_multiple_rise_12m",
-                "prices_max_trading_days", "step_convention"):
+                "prices_max_trading_days"):
         idx = text.index(key + " =")
         assert "DECISION" in text[max(0, idx - 900):idx], key
     for cite in ("line 56", "lines 64-67", "line 57", "line 83", "line 40", "line 39", "line 36", "line 49"):
@@ -106,8 +106,15 @@ def test_threshold_change_flows_through(cfg):
     assert evaluate_t1(m, T1State(), c2, d).result.status == "fired"
 
 
-def test_t6_total_steps_must_match_convention():
+@pytest.mark.parametrize("key,val", [("step_convention", "ten_step"), ("total_steps", 10)])
+def test_retired_t6_keys_rejected(key, val):
     raw = _raw()
-    raw["t6"]["total_steps"] = 9
-    with pytest.raises(ConfigError):
+    raw["t6"][key] = val
+    with pytest.raises(ConfigError, match="glide_mode"):
         config_from_dict(raw)
+
+
+def test_t6_points_to_phase3_glide_mode():
+    text = DEFAULT_CONFIG_PATH.read_text()
+    t6 = text[text.index("[t6]"):text.index("[t6.end_weights]")]
+    assert "glide_mode" in t6 and "DECISION" in t6 and "step_convention =" not in t6

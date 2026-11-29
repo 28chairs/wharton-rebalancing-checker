@@ -145,63 +145,92 @@
   ],
   "targets": {
     "weights": {
-      "SPMO": 0.2,
-      "QUAL": 0.52,
-      "SGOV": 0.11,
-      "MSFT": 0.0255,
-      "AVGO": 0.02125,
-      "TSM": 0.02125,
-      "ANET": 0.017,
-      "ADBE": 0.02125,
-      "NWSA": 0.01275,
-      "ADSK": 0.01275,
-      "SHOP": 0.01275,
-      "FIG": 0.0085,
-      "SCHL": 0.0085,
-      "DUOL": 0.0085
+      "SPMO": 0.23148148148148148,
+      "QUAL": 0.5074074074074074,
+      "SGOV": 0.07222222222222222,
+      "MSFT": 0.028333333333333335,
+      "AVGO": 0.023611111111111114,
+      "TSM": 0.023611111111111114,
+      "ANET": 0.018888888888888893,
+      "ADBE": 0.023611111111111114,
+      "NWSA": 0.014166666666666668,
+      "ADSK": 0.014166666666666668,
+      "SHOP": 0.014166666666666668,
+      "FIG": 0.009444444444444446,
+      "SCHL": 0.009444444444444446,
+      "DUOL": 0.009444444444444446
     },
     "base": "glide",
     "base_weights": {
-      "SPMO": 0.3,
-      "QUAL": 0.42,
-      "SGOV": 0.11,
-      "MSFT": 0.0255,
-      "AVGO": 0.02125,
-      "TSM": 0.02125,
-      "ANET": 0.017,
-      "ADBE": 0.02125,
-      "NWSA": 0.01275,
-      "ADSK": 0.01275,
-      "SHOP": 0.01275,
-      "FIG": 0.0085,
-      "SCHL": 0.0085,
-      "DUOL": 0.0085
-    },
-    "glide_step": {
-      "quarter": 2,
-      "of": 10
+      "SPMO": 0.3314814814814815,
+      "QUAL": 0.40740740740740744,
+      "SGOV": 0.07222222222222222,
+      "MSFT": 0.028333333333333335,
+      "AVGO": 0.023611111111111114,
+      "TSM": 0.023611111111111114,
+      "ANET": 0.018888888888888893,
+      "ADBE": 0.023611111111111114,
+      "NWSA": 0.014166666666666668,
+      "ADSK": 0.014166666666666668,
+      "SHOP": 0.014166666666666668,
+      "FIG": 0.009444444444444446,
+      "SCHL": 0.009444444444444446,
+      "DUOL": 0.009444444444444446
     },
     "adjustments": [
       {
         "trigger": "T2",
-        "ticker": "SPMO",
-        "delta": -0.1,
-        "note": "fixed 10 pp shift"
+        "ticker": "QUAL",
+        "delta": 0.09999999999999998,
+        "note": "SPMO 33.15% -> 23.15%, QUAL 40.74% -> 50.74% (fixed 10% shift, 6-month hold)"
       },
       {
         "trigger": "T2",
-        "ticker": "QUAL",
-        "delta": 0.1,
-        "note": "fixed 10 pp shift"
+        "ticker": "SPMO",
+        "delta": -0.1,
+        "note": "SPMO 33.15% -> 23.15%, QUAL 40.74% -> 50.74% (fixed 10% shift, 6-month hold)"
       }
     ],
+    "glide_step": {
+      "quarter": 2,
+      "of": 10,
+      "fraction": 0.07407407407407407,
+      "mode": "research_monthly",
+      "research_month": 35,
+      "evaluated_month": "2030-12"
+    },
+    "transfer_to_section_a": 0.0,
     "notes": {
-      "t2_mv_tilt_pp": -7.3,
       "checks": {
         "ok": true,
         "violations": []
       },
-      "notes": []
+      "notes": [],
+      "dates": {
+        "asof_date": "2030-12-31",
+        "run_date": "2031-01-02",
+        "glide_keyed_on": "label: quarter of run_date (= next trading day after asof_date); research_monthly fraction: latest quarter-end month <= asof_date"
+      },
+      "t2_mv_tilt": {
+        "status": "ok",
+        "reason": "",
+        "n_obs": 36,
+        "mu_spmo": 0.11456145545305399,
+        "mu_spmo_adj": 0.11456145545305399,
+        "mu_qual": 0.1086495471038863,
+        "var_spmo": 0.009850291261855822,
+        "var_qual": 0.0024755076050297477,
+        "cov": 0.00039693985418727323,
+        "lambda": 4.0,
+        "c": 0.7388888888888889,
+        "w_spmo_star_unclipped": 0.26134485177758837,
+        "w_spmo_star": 0.26134485177758837,
+        "tilt_raw": 0.07013662970389312,
+        "tilt_capped": 0.07013662970389312,
+        "fixed_shift": 0.1,
+        "applied": false
+      },
+      "t2_mv_tilt_pp": 7.01
     }
   }
 }

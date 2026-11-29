@@ -50,9 +50,61 @@ T1_ABOVE = ("above_sma10", "above_ma10")
 T4_Z = ("t4_relpb_z", "zscore")
 
 
+END_MIX = "SPMO 10 / QUAL 50 / SGOV 35 / growth 5"
+
+
+def _fraction_label(f: float) -> str:
+    """'7.4%' plus an exact small fraction when there is one, e.g. '7.4% (2/27)'."""
+    from fractions import Fraction
+    pct = f"{f * PP:.1f}%"
+    if 1e-9 < f < 1 - 1e-9:
+        fr = Fraction(f).limit_denominator(60)
+        if fr.denominator > 1 and abs(float(fr) - f) < 1e-9 and fr.denominator not in (10, 20):
+            pct += f" ({fr.numerator}/{fr.denominator})"
+    return pct
+
+
+def glide_text(gs: dict | None, step: Any = None, steps: Any = None) -> str:
+    """Plain-English T6 position. Uses Phase 3's glide_step.fraction (the share of the move from
+    the starting IPS mix to the end mix actually applied); falls back to the calendar quarter
+    when no fraction is given (e.g. 'quarter 2 of 10'), and never calls that quarter a step."""
+    gs = gs or {}
+    q, n = gs.get("quarter", step), gs.get("of", steps)
+    when = f"quarter {q} of {n} of the glide period" if q is not None and n else ""
+    f = gs.get("fraction")
+    try:
+        f = None if f is None else float(f)
+    except (TypeError, ValueError):
+        f = None
+    if f is None:
+        s = "glide toward " + END_MIX
+        if when:
+            s += f" ({when}; Phase 3 gave no glide fraction)"
+        return s
+    if f >= 1 - 1e-9:
+        s = f"glide complete: at the {END_MIX} end mix"
+    elif f <= 1e-9:
+        s = f"glide not yet moved: still at the starting IPS mix ({END_MIX} is the end mix)"
+    else:
+        s = f"glide {_fraction_label(f)} of the way from the starting IPS mix to {END_MIX}"
+    extra = []
+    if gs.get("evaluated_month"):
+        y, m = str(gs["evaluated_month"]).split("-")[:2]
+        mon = ("January February March April May June July August September October November "
+               "December").split()[int(m) - 1]
+        extra.append(f"research schedule as of {mon} {y}")
+    if when:
+        extra.append(when)
+    if extra:
+        s += " (" + "; ".join(extra) + ")"
+    if q is not None and n and q == n and f < 1 - 1e-9:
+        s += "; the full end mix arrives with the next quarter-end trade"
+    return s
+
+
 def _template(t: TriggerResult) -> str | None:
     o = t.observed
-    if not o:
+    if not o and not (t.id == "T6" and t.glide):
         return None
     if t.id == "T1" and first(o, *T1_DD) is not None:
         s = f"S&P {_fpct(-abs(float(first(o, *T1_DD))))} from 52-wk high"
@@ -111,7 +163,9 @@ def _template(t: TriggerResult) -> str | None:
     if t.id == "T6" and "step" in o:
         if t.status == STATUS_NOT_SCHEDULED:
             return None
-        return f"glide step {o['step']} of {o.get('steps', 10)} toward 10/50/5/35"
+        return glide_text(t.glide, o.get("step"), o.get("steps"))
+    if t.id == "T6" and t.glide and t.status != STATUS_NOT_SCHEDULED:
+        return glide_text(t.glide)
     return None
 
 
@@ -162,7 +216,7 @@ def trade_reason(run: RunInput, ticker: str, current_w: float, target_w: float) 
     """Return (reason text, driver ids) for one ticker's trade.
 
     Decomposes target - current into the pieces that caused it, biggest first:
-    each Phase 3 trigger adjustment, the T6 glide step, the T5 transfer, a
+    each Phase 3 trigger adjustment, the T6 glide position, the T5 transfer, a
     released trigger (e.g. T1 redeploy), and plain drift back to target.
     """
     tg = run.targets
@@ -199,8 +253,7 @@ def trade_reason(run: RunInput, ticker: str, current_w: float, target_w: float) 
             if abs(step) > 1e-6 or abs(base_w - ips_w) > 1e-6:
                 cur, b = fmt_w(current_w, base_w)
                 parts.append((abs(step) * PP, rank["T6"], "T6",
-                              f"T6: glide step {gs.get('quarter', '?')} of {gs.get('of', 9)} toward "
-                              f"10/50/5/35 sets base {b} (IPS {fmt_w(ips_w)}; now {cur})"))
+                              f"T6 sets base {b} (IPS {fmt_w(ips_w)}; now {cur}): {glide_text(gs)}"))
         elif abs(current_w - base_w) > 1e-6:
             cur, b = fmt_w(current_w, base_w)
             parts.append((abs(current_w - base_w) * PP, 50, rebalance_driver,

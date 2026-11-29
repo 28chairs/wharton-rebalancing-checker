@@ -1,7 +1,7 @@
 # Phase 5 validation — checker_research_match
 
-Run 2026-11-29T12:19:51 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: d607d80f500a.
-**Verdict: FAIL** — primary 59/64, all 273/321 within rounding.
+Run 2026-11-29T12:35:02 (box local, America/Los_Angeles). Inputs: research_snapshot/data.py build_long(). Implementation code hash: b8fa74b574c9.
+**Verdict: FAIL** — primary 58/64, all 286/321 within rounding.
 Research drift vs snapshot manifest: none.
 
 - Note: policies not implemented by this adapter (targets marked N/A, excluded from verdict): original, t1_original, t2_original, t4_original
@@ -25,10 +25,10 @@ Research drift vs snapshot manifest: none.
 | oos_etf_2015 | primary | 0 | 3 | 6 |
 | oos_etf_2015 | secondary | 0 | 11 | 22 |
 | prd_acceptance | primary | 0 | 0 | 6 |
-| rolling_5y | primary | 5 | 0 | 3 |
-| rolling_5y | secondary | 30 | 0 | 19 |
+| rolling_5y | primary | 6 | 0 | 2 |
+| rolling_5y | secondary | 29 | 0 | 20 |
 | t5_mc | primary | 0 | 0 | 2 |
-| t5_mc | secondary | 13 | 0 | 22 |
+| t5_mc | secondary | 0 | 0 | 35 |
 
 ## Primary targets
 
@@ -85,16 +85,16 @@ Research drift vs snapshot manifest: none.
 | oos_etf_2015.etf_qqq.optimized.CAGR | 0.1480 | 0.1476 | PASS | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.Sharpe | 0.9200 | 0.9247 | PASS | optimized-triggers.md:111 |
 | oos_etf_2015.etf_qqq.optimized.MaxDD | -0.2120 | -0.2119 | PASS | optimized-triggers.md:111 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,319 | PASS | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 260,850 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 266,683 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.P95 | 407,600 | 409,874 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.P5 | 176,300 | 176,241 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Median | 260,800 | 260,991 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.Mean | 266,100 | 266,667 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.P95 | 407,600 | 408,710 | FAIL | optimized-triggers.md:127 |
 | rolling_5y.optimized.end_10-50-5-35.start_33.P_loss | 0.0040 | 0.0044 | PASS | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_P5 | -0.0830 | -0.0841 | FAIL | optimized-triggers.md:127 |
-| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR | 0.2440 | 0.2489 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_P5 | -0.0830 | -0.0838 | FAIL | optimized-triggers.md:127 |
+| rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR | 0.2440 | 0.2475 | FAIL | optimized-triggers.md:127 |
 | rolling_5y.n_windows | 675 | 675 | PASS | optimized-triggers.md:118 |
-| t5_mc.historical.y0.02.transfer_2033.P_funded_with_B | 0.9420 | 0.9425 | PASS | optimized-triggers.md:142 |
-| t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B | 0.8870 | 0.8867 | PASS | optimized-triggers.md:146 |
+| t5_mc.historical.y0.02.transfer_2033.P_funded_with_B | 0.9420 | 0.9424 | PASS | optimized-triggers.md:142 |
+| t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B | 0.8870 | 0.8866 | PASS | optimized-triggers.md:146 |
 | episodes.egfc.baseline.total_return | -0.4330 | -0.4327 | PASS | trigger-market-research.md:57 |
 | episodes.egfc.original.total_return | -0.4410 | — | N/A | trigger-market-research.md:57 |
 | episodes.egfc.optimized.total_return | -0.2840 | -0.2844 | PASS | trigger-market-research.md:57 |
@@ -122,48 +122,34 @@ Research drift vs snapshot manifest: none.
 
 | id | target | reproduced | diff | source |
 |---|---|---|---|---|
-| rolling_5y.baseline.end_15-55-10-20.start_36.P5 | 152,400 | 152,082 | -318 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.Median | 272,400 | 272,153 | -247 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.Mean | 272,000 | 272,311 | 311 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.P95 | 425,200 | 427,326 | 2,126 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_P5 | -0.1750 | -0.1765 | -0.0015 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_IQR | 0.2980 | 0.3034 | 0.0054 | optimized-triggers.md:123 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.Mean | 268,200 | 268,799 | 599 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.P95 | 415,200 | 416,859 | 1,659 | optimized-triggers.md:124 |
-| rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_IQR | 0.2640 | 0.2673 | 0.0033 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_15-55-10-20.start_36.P5 | 152,400 | 152,481 | 80.9240 | optimized-triggers.md:123 |
+| rolling_5y.baseline.end_15-55-10-20.start_36.Mean | 272,000 | 272,299 | 299 | optimized-triggers.md:123 |
+| rolling_5y.baseline.end_15-55-10-20.start_36.P95 | 425,200 | 425,468 | 268 | optimized-triggers.md:123 |
+| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_P5 | -0.1750 | -0.1797 | -0.0047 | optimized-triggers.md:123 |
+| rolling_5y.baseline.end_15-55-10-20.start_36.seg31_33_IQR | 0.2980 | 0.3055 | 0.0075 | optimized-triggers.md:123 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.P5 | 153,400 | 153,608 | 208 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.Median | 272,200 | 272,668 | 468 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.Mean | 268,200 | 268,783 | 583 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.P95 | 415,200 | 415,400 | 200 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_P5 | -0.1600 | -0.1630 | -0.0030 | optimized-triggers.md:124 |
+| rolling_5y.baseline.end_10-50-5-35.start_33.seg31_33_IQR | 0.2640 | 0.2691 | 0.0051 | optimized-triggers.md:124 |
 | rolling_5y.optimized.end_none.start_none.Median | 261,200 | 261,312 | 112 | optimized-triggers.md:125 |
 | rolling_5y.optimized.end_none.start_none.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:125 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P5 | 175,900 | 176,184 | 284 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.Median | 260,700 | 260,921 | 221 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.Mean | 269,600 | 269,949 | 349 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.P95 | 421,400 | 421,835 | 435 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.P5 | 175,900 | 176,046 | 146 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.Median | 260,700 | 260,862 | 162 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.Mean | 269,600 | 269,939 | 339 | optimized-triggers.md:126 |
+| rolling_5y.optimized.end_15-55-10-20.start_36.P95 | 421,400 | 422,695 | 1,295 | optimized-triggers.md:126 |
 | rolling_5y.optimized.end_15-55-10-20.start_36.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_P5 | -0.0880 | -0.0896 | -0.0016 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_15-55-10-20.start_36.seg31_33_IQR | 0.2680 | 0.2719 | 0.0039 | optimized-triggers.md:126 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P5 | 175,600 | 175,299 | -301 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Median | 258,400 | 259,319 | 919 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.Mean | 263,700 | 264,203 | 503 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.P95 | 399,100 | 401,513 | 2,413 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.Median | 258,400 | 258,573 | 173 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.Mean | 263,700 | 264,192 | 492 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.P95 | 399,100 | 400,458 | 1,358 | optimized-triggers.md:128 |
 | rolling_5y.optimized.end_10-50-5-35.start_24.P_loss | 0.0070 | 0.0059 | -0.0011 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_P5 | -0.0800 | -0.0808 | -0.0008 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_IQR | 0.2280 | 0.2319 | 0.0039 | optimized-triggers.md:128 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P5 | 177,000 | 177,068 | 67.8776 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Median | 261,200 | 261,651 | 451 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.Mean | 271,100 | 271,293 | 193 | optimized-triggers.md:129 |
-| rolling_5y.optimized.end_20-60-10-10.start_33.P95 | 427,100 | 426,258 | -842 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_10-50-5-35.start_24.seg31_33_IQR | 0.2280 | 0.2303 | 0.0023 | optimized-triggers.md:128 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.Median | 261,200 | 261,554 | 354 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.Mean | 271,100 | 271,291 | 191 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.P95 | 427,100 | 426,388 | -712 | optimized-triggers.md:129 |
 | rolling_5y.optimized.end_20-60-10-10.start_33.P_loss | 0.0040 | 0.0030 | -0.0010 | optimized-triggers.md:129 |
-| t5_mc.historical.y0.02.transfer_2033.C_P10 | 66,500 | 66,623 | 123 | optimized-triggers.md:142 |
-| t5_mc.historical.y0.02.transfer_2033.C_median | 418,500 | 419,767 | 1,267 | optimized-triggers.md:142 |
-| t5_mc.historical.y0.02.earmark.C_P10 | 48,000 | 47,663 | -337 | optimized-triggers.md:143 |
-| t5_mc.historical.y0.02.earmark.C_median | 411,100 | 412,299 | 1,199 | optimized-triggers.md:143 |
-| t5_mc.historical.y0.025.transfer_2033.C_P10 | 76,100 | 76,192 | 91.6346 | optimized-triggers.md:144 |
-| t5_mc.historical.y0.025.transfer_2033.C_median | 428,000 | 429,336 | 1,336 | optimized-triggers.md:144 |
-| t5_mc.historical.y0.03.transfer_2033.C_P10 | 85,300 | 85,429 | 129 | optimized-triggers.md:145 |
-| t5_mc.historical.y0.03.transfer_2033.C_median | 437,300 | 438,574 | 1,274 | optimized-triggers.md:145 |
-| t5_mc.haircut.y0.02.transfer_2033.C_median | 286,800 | 287,367 | 567 | optimized-triggers.md:146 |
-| t5_mc.haircut.y0.02.earmark.C_median | 275,500 | 276,009 | 509 | optimized-triggers.md:147 |
-| t5_mc.haircut.y0.03.transfer_2033.C_P10 | 5,200 | 5,345 | 145 | optimized-triggers.md:148 |
-| t5_mc.haircut.y0.03.transfer_2033.C_median | 305,600 | 306,173 | 573 | optimized-triggers.md:148 |
-| t5_mc.stress.B_2013 | 200,460 | 200,509 | 48.5496 | optimized-triggers.md:150 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_P5 | -0.0850 | -0.0857 | -0.0007 | optimized-triggers.md:129 |
+| rolling_5y.optimized.end_20-60-10-10.start_33.seg31_33_IQR | 0.2840 | 0.2847 | 0.0007 | optimized-triggers.md:129 |
 
-Max |reproduced − research CSV| over 263 numeric targets: 2.37e+03.
+Max |reproduced − research CSV| over 263 numeric targets: 1.32e+03.

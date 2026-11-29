@@ -59,7 +59,7 @@ DEFAULT_CONDITIONS = {
     "T3": ">= 2 of 3 fail per sleeve name: EPS -10%, ROE -3 pts, Debt/EBITDA +0.5x (needs human one-time-item check)",
     "T4": "Tech rel. P/B z-score > 2 AND rel. multiple up > 25% in 12 months; restore when z < 0.5",
     "T5": "January: Section A < 95% of 7% path AND 5% projection < $458,112; transfer only Jan 2033",
-    "T6": "From Q4 2030, linear quarterly glide to 10/50/5/35 by Jan 2033",
+    "T6": "From Q4 2030, linear glide to 10/50/5/35 by Jan 2033 (Phase 3 sets the fraction applied)",
 }
 
 # Same status vocabulary as Phase 2 (trigger_engine/rules.py).
@@ -186,6 +186,9 @@ class TriggerResult:
     skip_reason: str = ""
     active: bool | None = None  # Phase 2 "active": adjusts targets after this run
     state_changed: bool | None = None
+    # T6 only: Phase 3's targets.glide_step ({quarter, of, fraction, ...}), attached by
+    # RunInput.normalize() so the T6 text can show the glide fraction actually applied.
+    glide: dict[str, Any] | None = field(default=None, compare=False, repr=False)
 
     @property
     def is_driving(self) -> bool:
@@ -237,7 +240,7 @@ class TargetWeights:
     base: str = "ips"                          # "ips" or "glide"
     base_weights: dict[str, float] | None = None   # targets before T1/T4/T2/T3 adjustments
     adjustments: list[Adjustment] = field(default_factory=list)
-    glide_step: dict[str, Any] | None = None   # {"quarter": 2, "of": 9}
+    glide_step: dict[str, Any] | None = None   # {"quarter": 2, "of": 10, "fraction": 0.0741, "mode": ...}
     transfer_to_section_a: float = 0.0         # T5, January 2033 only (dollars)
     notes: dict[str, Any] = field(default_factory=dict)  # e.g. T2 mean-variance tilt
 
@@ -338,6 +341,9 @@ class RunInput:
     # -- normalization + validation ---------------------------------------
     def normalize(self) -> None:
         """Fill in a 'skipped' result for any trigger Phase 2 didn't report (never guess)."""
+        for t in self.triggers:
+            if t.id == "T6" and t.glide is None and self.targets.glide_step:
+                t.glide = dict(self.targets.glide_step)
         seen = {t.id for t in self.triggers}
         for tid in TRIGGER_IDS:
             if tid not in seen:
@@ -373,11 +379,11 @@ class RunInput:
             if gs.get("of") is not None and int(gs["of"]) != n:
                 w.append(f"Phase 3 glide uses {gs['of']} steps; Phase 4 config expects {n}")
             if gs.get("quarter") is not None and int(gs["quarter"]) != exp:
-                w.append(f"Phase 3 glide step {gs['quarter']} differs from the step expected for "
+                w.append(f"Phase 3 glide quarter {gs['quarter']} differs from the quarter expected for "
                          f"run_date {r} ({exp} of {n})")
         elif self.targets.base == "glide" or exp > 0 and self.targets.base_weights is not None:
             if exp > 0:
-                w.append(f"run_date {r} is glide step {exp} of {n}, but the targets carry no glide_step")
+                w.append(f"run_date {r} is glide quarter {exp} of {n}, but the targets carry no glide_step")
         return errs
 
     def validate(self, cfg: Any = None) -> None:

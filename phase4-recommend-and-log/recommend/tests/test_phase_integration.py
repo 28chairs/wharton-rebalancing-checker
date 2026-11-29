@@ -105,7 +105,8 @@ def test_real_phase2_and_phase3_end_to_end(log):
     assert plan.trades and plan.residual_cash >= 0
     fired = {t.id for t in run.driving}
     assert {"T1", "T2"} <= fired
-    sgov = next(t for t in plan.trades if t.ticker == "SGOV" and t.kind == "rebalance")
+    sgov = next(t for t in plan.trades if t.ticker == "SGOV")
+    assert [t.ticker for t in plan.trades].count("SGOV") == 1
     assert sgov.side == "BUY" and "T1" in sgov.drivers
     rid = log.record_run(run, plan)
     assert log.status(rid).approval_status == "pending"

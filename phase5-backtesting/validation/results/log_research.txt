@@ -1,0 +1,28 @@
+[full_period] 0.2s
+[oos_etf_2015] 0.0s
+[episodes] 0.0s
+[episode_data] 0.0s
+[rolling_5y] 8.1s
+[t5_mc] 11.2s
+status                     PASS
+group          acceptance      
+episode_data   secondary     27
+episode_trades primary        6
+               secondary     10
+episodes       primary       16
+               secondary     15
+full_period    primary        9
+               secondary     63
+full_period_is primary        9
+               secondary     63
+headline_1996  primary        9
+oos_2000_2026  primary        9
+               secondary     63
+oos_etf_2015   primary        9
+               secondary     33
+prd_acceptance primary        6
+rolling_5y     primary        8
+               secondary     49
+t5_mc          primary        2
+               secondary     35
+{"verdict": "PASS", "primary_pass": 83, "primary_total": 83, "all_pass": 441, "all_total": 441, "drift": [], "notes": []}

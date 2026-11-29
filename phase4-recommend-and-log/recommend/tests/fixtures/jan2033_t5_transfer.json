@@ -140,49 +140,95 @@
   ],
   "targets": {
     "weights": {
-      "SPMO": 0.1,
-      "QUAL": 0.5,
-      "SGOV": 0.35,
-      "MSFT": 0.0075,
-      "AVGO": 0.00625,
-      "TSM": 0.00625,
-      "ANET": 0.005,
-      "ADBE": 0.00625,
-      "NWSA": 0.00375,
-      "ADSK": 0.00375,
-      "SHOP": 0.00375,
-      "FIG": 0.0025,
-      "SCHL": 0.0025,
-      "DUOL": 0.0025
+      "SPMO": 0.10925925925925928,
+      "QUAL": 0.4962962962962963,
+      "SGOV": 0.3388888888888889,
+      "MSFT": 0.008333333333333333,
+      "AVGO": 0.006944444444444445,
+      "TSM": 0.006944444444444445,
+      "ANET": 0.005555555555555556,
+      "ADBE": 0.006944444444444445,
+      "NWSA": 0.004166666666666667,
+      "ADSK": 0.004166666666666667,
+      "SHOP": 0.004166666666666667,
+      "FIG": 0.002777777777777778,
+      "SCHL": 0.002777777777777778,
+      "DUOL": 0.002777777777777778
     },
     "base": "glide",
     "base_weights": {
-      "SPMO": 0.1,
-      "QUAL": 0.5,
-      "SGOV": 0.35,
-      "MSFT": 0.0075,
-      "AVGO": 0.00625,
-      "TSM": 0.00625,
-      "ANET": 0.005,
-      "ADBE": 0.00625,
-      "NWSA": 0.00375,
-      "ADSK": 0.00375,
-      "SHOP": 0.00375,
-      "FIG": 0.0025,
-      "SCHL": 0.0025,
-      "DUOL": 0.0025
+      "SPMO": 0.10925925925925928,
+      "QUAL": 0.4962962962962963,
+      "SGOV": 0.3388888888888889,
+      "MSFT": 0.008333333333333333,
+      "AVGO": 0.006944444444444445,
+      "TSM": 0.006944444444444445,
+      "ANET": 0.005555555555555556,
+      "ADBE": 0.006944444444444445,
+      "NWSA": 0.004166666666666667,
+      "ADSK": 0.004166666666666667,
+      "SHOP": 0.004166666666666667,
+      "FIG": 0.002777777777777778,
+      "SCHL": 0.002777777777777778,
+      "DUOL": 0.002777777777777778
     },
+    "adjustments": [],
     "glide_step": {
       "quarter": 10,
-      "of": 10
+      "of": 10,
+      "fraction": 0.9629629629629629,
+      "mode": "research_monthly",
+      "research_month": 59,
+      "evaluated_month": "2032-12"
     },
     "transfer_to_section_a": 41250.0,
-    "adjustments": [],
     "notes": {
+      "checks": {
+        "ok": true,
+        "violations": []
+      },
+      "notes": [
+        "T6: final glide quarter but fraction 0.9630 < 1 (research glide reaches 1.0 only at m = 60, Jan 2033 close); end mix 10/50/5/35 not fully reached"
+      ],
+      "dates": {
+        "asof_date": "2032-12-31",
+        "run_date": "2033-01-03",
+        "glide_keyed_on": "label: quarter of run_date (= next trading day after asof_date); research_monthly fraction: latest quarter-end month <= asof_date"
+      },
       "t5_transfer": {
-        "transfer": 41250.0,
+        "run_date": "2033-01-03",
+        "asof_date": "2032-12-31",
+        "A_before": 416862.0,
+        "B_before": 245532.94,
+        "reserve": 458112.0,
         "shortfall": 41250.0,
-        "fully_funded": true
+        "transfer": 41250.0,
+        "sales": {
+          "SPMO": 0.0,
+          "QUAL": 0.0,
+          "SGOV": 41250.0,
+          "MSFT": 0.0,
+          "AVGO": 0.0,
+          "TSM": 0.0,
+          "ANET": 0.0,
+          "ADBE": 0.0,
+          "NWSA": 0.0,
+          "ADSK": 0.0,
+          "SHOP": 0.0,
+          "FIG": 0.0,
+          "SCHL": 0.0,
+          "DUOL": 0.0
+        },
+        "funding_order": [
+          [
+            "SGOV",
+            41250.0
+          ]
+        ],
+        "A_after": 458112.0,
+        "B_after": 204282.94,
+        "fully_funded": true,
+        "uncovered": 0.0
       }
     }
   }

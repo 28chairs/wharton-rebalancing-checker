@@ -43,7 +43,7 @@ def test_glide_step_mismatch_warns(raw):
     d = raw("quarterly_t6_t2")
     d["targets"]["glide_step"] = {"quarter": 3, "of": 10}
     run = RunInput.from_dict(d)
-    assert any("glide step 3 differs" in w for w in run.warnings)
+    assert any("glide quarter 3 differs" in w for w in run.warnings)
 
 
 def test_run_type_derived_from_asof(raw):
