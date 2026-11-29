@@ -6,7 +6,7 @@ This repository holds the plans and code for our team's automated rebalancing ch
 
 ## The project
 
-- **Section A (Yin):** the \$300,000 portfolio starting in 2027. It is meant to grow to about \$450,000 by 2033, then hold an SGOV reserve for the 2033–2042 commitments. The checker doesn't trade it.
+- **Section A (Yin), the priority bucket:** Laura's \$300,000 deposit at the start of 2027, targeting about \$450,000 by January 2033. That takes about 7% a year: (450/300)^(1/6) − 1 ≈ 6.99%. Its on-track path is L_t = \$300,000 × 1.07^(t−2027), reaching about \$450,219 in 2033. In January 2033 the reserve moves entirely into SGOV to fund ten \$50,000 payments (2033–2042); \$450,000 is their value at a 2.5% T-bill yield (\$448,543), and the checker uses a more cautious \$458,112 (2% yield). Anything in Section A above the reserve goes to the facility contribution. The checker reads Section A but never trades it.
 - **Section B (Yang):** the \$150,000 portfolio from the 2028 deposit.
   - SPMO 35%, QUAL 40%, and SGOV 5%.
   - A 20% growth sleeve with two halves:
@@ -16,12 +16,13 @@ This repository holds the plans and code for our team's automated rebalancing ch
 - **Guardrails:**
   - No withdrawals before 2033.
   - Sections A and B stay separate.
-  - The only link between them is a one-time transfer in January 2033, made only if Section A falls short.
+  - The only link between them is a one-time transfer from Section B to Section A in January 2033, made only if Section A falls short of the reserve. Section B does **not** top up Section A each year: from 2029 to 2032 the checker only watches and reports the gap.
 
 ## The six optimized triggers (in priority order)
 
-1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. In January 2033 only, it moves min(shortfall, B) from B to A, raised by selling every overweight holding proportionally (approved deviation from the PRD's SGOV-first order, signed off by Claire Huang).
-2. **T6 Glide path:** starting in Q4 2030, the targets move in 10 equal quarterly steps to SPMO 10 / QUAL 50 / growth 5 / SGOV 35. Q4 2030 is the first move, and January 2033 lands exactly on that mix.
+1. **T5 Funding:** every January from 2029 to 2032, the checker watches Section A against its 7% path and the \$458,112 reserve. Each of those Januaries it flags a watch if Section A is below 95% of its path and a 5% forward projection falls short of the reserve; no money moves. In January 2033 only, it moves min(shortfall, B) from B to A. The cash is raised by selling down every overweight Section B holding proportionally — an **approved deviation** from the PRD's original SGOV-first order, signed off by Claire Huang on Nov 29, 2026 (SGOV-first remains an optional setting).
+   - **Yearly top-up (proposed, not implemented):** an opt-in Trigger 5 setting that would move min(gap to that year's path, B) from B to A each January 2029–2032, defaulting to off. It is not in the code. Adding it would mean relaxing the no-withdrawals-before-2033 rule and re-running the funding simulations; the existing simulations found that early earmarking lowered the chance of fully funding the reserve (94.2% → 93.5%).
+2. **T6 Glide path:** starting in Q4 2030, the targets move toward SPMO 10 / QUAL 50 / growth 5 / SGOV 35 by the research's monthly fraction, a = clip((m−33)/27, 0, 1), applied at quarter-ends. Q4 2030 is the first move (2/27); the January 2033 trade lands at 26/27 and the exact mix arrives the next quarter. A 10-equal-steps mode remains as a setting.
 3. **T1 Correction:** when the S&P 500 closes a month 10% or more below its 52-week high, SGOV goes to 35%. At 15% or more below, it goes to 50%. The checker redeploys at the first month-end close above the 10-month moving average.
 4. **T4 Tech valuation:** fires when tech's price-to-book relative to the market has a z-score above 2 and has risen more than 25% in 12 months. The growth sleeve is trimmed from 20% to 10% into QUAL, and it's restored when z falls below 0.5.
 5. **T2 Momentum:** fires when SPMO trails the S&P 500 three months in a row by at least 1.5% in total. The checker shifts 10 points from SPMO to QUAL for 6 months. A mean-variance tilt, capped at 10 points, is logged alongside.
@@ -89,6 +90,7 @@ python tools/generate_report.py
 - **Trigger 5 Monte Carlo unchanged:** the cautious-case result stays at 88.7%, short of the 95% target. The simulation was not re-run or edited.
 - **Trigger 6 glide (updated):** follows the research's monthly fraction a = clip((m−33)/27, 0, 1), applied at quarter-ends. Q4 2030 is the first move (2/27); the January 2033 trade lands at 26/27, and the exact 10/50/5/35 mix arrives the next quarter. A 10-equal-steps mode remains as a setting.
 - **Trigger 5 transfer — approved deviation (Nov 29, 2026, signed off by Claire Huang):** the January 2033 transfer is raised by selling down every overweight Section B holding proportionally, instead of SGOV first as the PRD originally specified. SGOV-first remains an optional setting. Code change in Phase 4 (`recommend/`) in progress.
+- **Section B top-ups clarified (Nov 29, 2026):** Section B tops up Section A only once, in January 2033. A yearly top-up is documented as a proposed opt-in setting, default off, and is not implemented.
 - **Phase 2 / Phase 3 split:** Phase 2 emits trigger states only (fired or not, with values and state). Phase 3 owns the target weights and conflict resolution.
 
 ---
