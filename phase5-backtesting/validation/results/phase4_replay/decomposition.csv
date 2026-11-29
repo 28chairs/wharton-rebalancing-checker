@@ -1,0 +1,10 @@
+step,CAGR,Sharpe,MaxDD,peak,trough,note
+L0 research engine (5 bps costs),0.12395237747524046,0.7792927612175113,-0.3074173972167804,2000-03,2002-09,"engine.run opt(), 1996-01"
+"L0b harness sim, research targets+dates, 5 bps",0.12395237747524024,0.7792927612175109,-0.30741739721678096,2000-03,2002-09,should equal L0
+L1 no costs,0.12439149425785256,0.7822487810293386,-0.306273806408515,2000-03,2002-09,costs removed
+L2 replay run dates + targets,0.12439149425785234,0.7822487810293383,-0.3062738064085152,2000-03,2002-09,"replay's 151 run months and logged targets, research sleeve returns"
+L3 + replay SPMO/QUAL/SGOV price series,0.12439150128552301,0.7822487902535267,-0.30627380640851587,2000-03,2002-09,Phase 1 adj_close (vs research spliced series)
+L4 + single growth names (vs QQQ/BusEq),0.1321148479776333,0.8321631331566021,-0.28789022315789126,2007-10,2009-02,"all 14 tickers at replay prices, fractional"
+"L5 replay as logged (whole shares, $100 min, SGOV sweep)",0.1321273271462562,0.8324498701863409,-0.2877938853477733,2007-10,2009-02,NAV rebuilt from the replay's own trades
+A1 L1 + single growth names only,0.1321148409391526,0.8321631341399292,-0.28789022315789115,2007-10,2009-02,order check
+A2 L1 + SPMO/QUAL/SGOV series only,0.12439150128552323,0.7822487902535268,-0.3062738064085153,2000-03,2002-09,order check

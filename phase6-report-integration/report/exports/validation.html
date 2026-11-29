@@ -1,0 +1,527 @@
+<!doctype html><html><head><meta charset='utf-8'><title>Phase 5 validation (source: phase5 — INTERIM (Atlas re-running))</title><style>body{font-family:Helvetica,Arial,sans-serif;max-width:1100px;margin:24px auto;color:#222;font-size:14px}
+table{border-collapse:collapse;margin:10px 0 22px;font-size:12.5px}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;vertical-align:top}
+th{background:#f1f3f6}tr:nth-child(even) td{background:#fafafa}code{background:#f4f4f4;padding:1px 4px}
+.pending{background:#fff3cd;padding:0 3px;font-weight:bold}h1{font-size:22px}h2{font-size:17px;margin-top:22px}h3{font-size:15px}</style></head><body><h1>Phase 5 validation (source: phase5 — INTERIM (Atlas re-running))</h1><table class="dataframe">
+  <thead>
+    <tr style="text-align: right;">
+      <th>trigger</th>
+      <th>metric</th>
+      <th>research_value</th>
+      <th>checker_value</th>
+      <th>pass</th>
+      <th>tolerance</th>
+      <th>checker_profile</th>
+      <th>checker_value_research_match</th>
+      <th>pass_research_match</th>
+      <th>research_engine_value</th>
+      <th>research_engine_pass</th>
+      <th>source</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.optimized.CAGR</td>
+      <td>0.124</td>
+      <td>0.12395237747524046</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.12395237747524046</td>
+      <td>True</td>
+      <td>0.12395237747524046</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.optimized.Sharpe</td>
+      <td>0.78</td>
+      <td>0.7792927612175112</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.7792927612175112</td>
+      <td>True</td>
+      <td>0.7792927612175113</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.optimized.MaxDD</td>
+      <td>-0.307</td>
+      <td>-0.30741739721678063</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.30741739721678063</td>
+      <td>True</td>
+      <td>-0.3074173972167804</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.baseline.CAGR</td>
+      <td>0.124</td>
+      <td>0.1237290144395573</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.1237290144395573</td>
+      <td>True</td>
+      <td>0.1237290144395573</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.baseline.Sharpe</td>
+      <td>0.69</td>
+      <td>0.6866842915329484</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.6866842915329484</td>
+      <td>True</td>
+      <td>0.6866842915329484</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>headline_1996.baseline.MaxDD</td>
+      <td>-0.467</td>
+      <td>-0.4668813089129529</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.4668813089129529</td>
+      <td>True</td>
+      <td>-0.4668813089129529</td>
+      <td>True</td>
+      <td>rebalancing-checker-prd.md:211</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>full_period.optimized.CAGR</td>
+      <td>0.125</td>
+      <td>0.12540087019484325</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.12540087019484325</td>
+      <td>True</td>
+      <td>0.12540087019484325</td>
+      <td>True</td>
+      <td>optimized-triggers.md:82</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>full_period.optimized.Sharpe</td>
+      <td>0.62</td>
+      <td>0.6209141739769141</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.6209141739769141</td>
+      <td>True</td>
+      <td>0.6209141739769145</td>
+      <td>True</td>
+      <td>optimized-triggers.md:82</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>full_period.optimized.MaxDD</td>
+      <td>-0.307</td>
+      <td>-0.30741739721678085</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.30741739721678085</td>
+      <td>True</td>
+      <td>-0.30741739721678096</td>
+      <td>True</td>
+      <td>optimized-triggers.md:82</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>oos_2000_2026.optimized.Sharpe</td>
+      <td>0.68</td>
+      <td>0.6846557697619301</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.6846557697619301</td>
+      <td>True</td>
+      <td>0.6846557697619302</td>
+      <td>True</td>
+      <td>optimized-triggers.md:84</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>oos_2000_2026.optimized.MaxDD</td>
+      <td>-0.307</td>
+      <td>-0.30749171345508</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.30749171345508</td>
+      <td>True</td>
+      <td>-0.30749171345508</td>
+      <td>True</td>
+      <td>optimized-triggers.md:84</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>oos_etf_2015.etf_qqq.optimized.Sharpe</td>
+      <td>0.92</td>
+      <td>0.9246957304097315</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.9246957304097315</td>
+      <td>True</td>
+      <td>0.924695730409731</td>
+      <td>True</td>
+      <td>optimized-triggers.md:111</td>
+    </tr>
+    <tr>
+      <td>T1</td>
+      <td>full_period.t1_optimized.Sharpe</td>
+      <td>0.61</td>
+      <td>0.6104603850127653</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.6104603850127653</td>
+      <td>True</td>
+      <td>0.6104603850127654</td>
+      <td>True</td>
+      <td>optimized-triggers.md:64</td>
+    </tr>
+    <tr>
+      <td>T1</td>
+      <td>full_period.t1_optimized.MaxDD</td>
+      <td>-0.36</td>
+      <td>-0.35973734767095</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.35973734767095</td>
+      <td>True</td>
+      <td>-0.3597373476709502</td>
+      <td>True</td>
+      <td>optimized-triggers.md:64</td>
+    </tr>
+    <tr>
+      <td>T1</td>
+      <td>episode_trades.egfc.t1_on</td>
+      <td>2008-01</td>
+      <td>2008-01</td>
+      <td>True</td>
+      <td>0.0</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>2008-01</td>
+      <td>True</td>
+      <td>2008-01</td>
+      <td>True</td>
+      <td>trigger-market-research.md:56</td>
+    </tr>
+    <tr>
+      <td>T1</td>
+      <td>episode_trades.egfc.t1_off</td>
+      <td>2009-06</td>
+      <td>2009-06</td>
+      <td>True</td>
+      <td>0.0</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>2009-06</td>
+      <td>True</td>
+      <td>2009-06</td>
+      <td>True</td>
+      <td>trigger-market-research.md:56</td>
+    </tr>
+    <tr>
+      <td>T2</td>
+      <td>full_period.t2_optimized.Sharpe</td>
+      <td>0.55</td>
+      <td>0.5507153897836269</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.5507153897836269</td>
+      <td>True</td>
+      <td>0.5507153897836269</td>
+      <td>True</td>
+      <td>optimized-triggers.md:70</td>
+    </tr>
+    <tr>
+      <td>T2</td>
+      <td>full_period.t2_optimized.MaxDD</td>
+      <td>-0.461</td>
+      <td>-0.4611136862392502</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>-0.4611136862392502</td>
+      <td>True</td>
+      <td>-0.4611136862392502</td>
+      <td>True</td>
+      <td>optimized-triggers.md:70</td>
+    </tr>
+    <tr>
+      <td>T4</td>
+      <td>full_period.t4_optimized.Sharpe</td>
+      <td>0.56</td>
+      <td>0.5587851008686286</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.5587851008686286</td>
+      <td>True</td>
+      <td>0.5587851008686286</td>
+      <td>True</td>
+      <td>optimized-triggers.md:76</td>
+    </tr>
+    <tr>
+      <td>T4</td>
+      <td>oos_2000_2026.t4_optimized.Sharpe</td>
+      <td>0.59</td>
+      <td>0.5876287682899215</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.5876287682899215</td>
+      <td>True</td>
+      <td>0.5876287682899215</td>
+      <td>True</td>
+      <td>optimized-triggers.md:78</td>
+    </tr>
+    <tr>
+      <td>T4</td>
+      <td>episode_trades.edotcom.t4_on</td>
+      <td>1999-01</td>
+      <td>1999-01</td>
+      <td>True</td>
+      <td>0.0</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>1999-01</td>
+      <td>True</td>
+      <td>1999-01</td>
+      <td>True</td>
+      <td>trigger-market-research.md:47</td>
+    </tr>
+    <tr>
+      <td>T5</td>
+      <td>t5_mc.historical.y0.02.transfer_2033.P_funded_with_B</td>
+      <td>0.9420000000000001</td>
+      <td>0.9424</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.9424</td>
+      <td>True</td>
+      <td>0.9424</td>
+      <td>True</td>
+      <td>optimized-triggers.md:142</td>
+    </tr>
+    <tr>
+      <td>T5</td>
+      <td>t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B</td>
+      <td>0.887</td>
+      <td>0.8866</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.8866</td>
+      <td>True</td>
+      <td>0.8866</td>
+      <td>True</td>
+      <td>optimized-triggers.md:146</td>
+    </tr>
+    <tr>
+      <td>T6</td>
+      <td>rolling_5y.optimized.end_10-50-5-35.start_33.Median</td>
+      <td>260800.0</td>
+      <td>260812.8059706383</td>
+      <td>True</td>
+      <td>50.0</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>260812.8059706383</td>
+      <td>True</td>
+      <td>260812.8059706383</td>
+      <td>True</td>
+      <td>optimized-triggers.md:127</td>
+    </tr>
+    <tr>
+      <td>T6</td>
+      <td>rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR</td>
+      <td>0.244</td>
+      <td>0.24363571209834256</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>0.24363571209834256</td>
+      <td>True</td>
+      <td>0.24363571209834256</td>
+      <td>True</td>
+      <td>optimized-triggers.md:127</td>
+    </tr>
+    <tr>
+      <td>T6</td>
+      <td>rolling_5y.optimized.end_10-50-5-35.start_33.P5</td>
+      <td>176300.0</td>
+      <td>176307.1995687281</td>
+      <td>True</td>
+      <td>50.0</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>176307.1995687281</td>
+      <td>True</td>
+      <td>176307.19956872816</td>
+      <td>True</td>
+      <td>optimized-triggers.md:127</td>
+    </tr>
+    <tr>
+      <td>T3</td>
+      <td>t3_snapshot.act_names_n_fail_ge_2</td>
+      <td>NWSA;SHOP</td>
+      <td>NWSA;SHOP</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>NWSA;SHOP</td>
+      <td>True</td>
+      <td></td>
+      <td></td>
+      <td>backtest/t3_snapshot.csv (research, t3snap2.py) vs phase5_out/t3_snapshot.csv (checker Phase 2 evaluate_t3)</td>
+    </tr>
+    <tr>
+      <td>T3</td>
+      <td>t3_snapshot.watch_names_n_fail_eq_1</td>
+      <td>ADSK;FIG</td>
+      <td>ADSK;FIG</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>ADSK;FIG</td>
+      <td>True</td>
+      <td></td>
+      <td></td>
+      <td>backtest/t3_snapshot.csv (research, t3snap2.py) vs phase5_out/t3_snapshot.csv (checker Phase 2 evaluate_t3)</td>
+    </tr>
+    <tr>
+      <td>T3</td>
+      <td>t3_snapshot.n_fail_tickers_matching</td>
+      <td>11</td>
+      <td>11</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>shipped (config/thresholds.toml as checked in)</td>
+      <td>11</td>
+      <td>True</td>
+      <td></td>
+      <td></td>
+      <td>per-ticker n_fail, same files</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>phase4_replay_1996_2026.like_for_like.CAGR</td>
+      <td>0.132115</td>
+      <td>0.1321273271462562</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>Phase 4 historical replay (whole shares, $100 min, no costs)</td>
+      <td></td>
+      <td></td>
+      <td>0.1321148479776333</td>
+      <td></td>
+      <td>research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>phase4_replay_1996_2026.like_for_like.Sharpe</td>
+      <td>0.832163</td>
+      <td>0.8324498701863409</td>
+      <td>True</td>
+      <td>0.005</td>
+      <td>Phase 4 historical replay (whole shares, $100 min, no costs)</td>
+      <td></td>
+      <td></td>
+      <td>0.8321631331566021</td>
+      <td></td>
+      <td>research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>phase4_replay_1996_2026.like_for_like.MaxDD</td>
+      <td>-0.28789</td>
+      <td>-0.2877938853477733</td>
+      <td>True</td>
+      <td>0.0005</td>
+      <td>Phase 4 historical replay (whole shares, $100 min, no costs)</td>
+      <td></td>
+      <td></td>
+      <td>-0.2878902231578912</td>
+      <td></td>
+      <td>research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv</td>
+    </tr>
+    <tr>
+      <td>T1</td>
+      <td>phase4_replay_1996_2026.T1_state_change_months</td>
+      <td>identical sequence</td>
+      <td>identical</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>Phase 4 historical replay</td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td>results/phase4_replay/triggers.csv</td>
+    </tr>
+    <tr>
+      <td>T2</td>
+      <td>phase4_replay_1996_2026.T2_state_change_months</td>
+      <td>identical sequence</td>
+      <td>identical</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>Phase 4 historical replay</td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td>results/phase4_replay/triggers.csv</td>
+    </tr>
+    <tr>
+      <td>T4</td>
+      <td>phase4_replay_1996_2026.T4_state_change_months</td>
+      <td>identical sequence</td>
+      <td>identical</td>
+      <td>True</td>
+      <td>exact</td>
+      <td>Phase 4 historical replay</td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td>results/phase4_replay/triggers.csv</td>
+    </tr>
+    <tr>
+      <td>combined</td>
+      <td>phase4_replay_1996_2026.targets_max_abs_diff_151_runs</td>
+      <td>0.0</td>
+      <td>2.7755575615628914e-17</td>
+      <td>True</td>
+      <td>1e-06</td>
+      <td>Phase 4 historical replay</td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td></td>
+      <td>results/phase4_replay/targets.csv</td>
+    </tr>
+  </tbody>
+</table></body></html>

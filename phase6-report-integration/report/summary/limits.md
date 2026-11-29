@@ -1,6 +1,6 @@
 # Limits of the rebalancing checker evidence
 
-Generated 2026-11-29 12:20 PT from: metrics **research-fallback**, Monte Carlo **research-fallback**.
+Generated 2026-11-29 13:05 PT from: metrics **phase5**, Monte Carlo **phase5**.
 
 ## Data
 - **Proxies, not the real holdings, before the ETFs existed.** SPMO = French large-cap high-momentum portfolio until Nov 2015; QUAL = French large-cap high-profitability portfolio until Aug 2013; growth sleeve = French BusEq (tech) industry until Apr 1999, then QQQ, not the 11 chosen names; SGOV = 1-month T-bill, then BIL (Jul 2007) and SGOV (Jul 2020).
@@ -14,7 +14,7 @@ Generated 2026-11-29 12:20 PT from: metrics **research-fallback**, Monte Carlo *
 - Parameters were swept in-sample (1965-07..1999-12) and checked out-of-sample (2000-01..2026-09), choosing stable ranges rather than single best points. That reduces overfitting but cannot remove it: 61 years contain only about 8 major bear markets.
 - Swept configurations: 133 (plus the baseline) in the main sweep + 40 T1-defend settings. Every extra configuration tried raises the chance that the best one looks good by luck.
 - T4 fired in only 2 state changes in HEADLINE 1996-01..2026-09 (6 over FULL 1965-07..2026-09), so its evidence rests on a handful of episodes (mainly 1999–2000).
-- Checker reproduction of these research numbers: [PENDING PHASE 5].
+- Checker reproduction of these research numbers: headline_1996.optimized.CAGR: research 0.124 vs checker 0.124 (pass); headline_1996.optimized.Sharpe: research 0.78 vs checker 0.7793 (pass); headline_1996.optimized.MaxDD: research -0.307 vs checker -0.3074 (pass); headline_1996.baseline.CAGR: research 0.124 vs checker 0.1237 (pass); headline_1996.baseline.Sharpe: research 0.69 vs checker 0.6867 (pass); headline_1996.baseline.MaxDD: research -0.467 vs checker -0.4669 (pass); full_period.optimized.CAGR: research 0.125 vs checker 0.1254 (pass); full_period.optimized.Sharpe: research 0.62 vs checker 0.6209 (pass); full_period.optimized.MaxDD: research -0.307 vs checker -0.3074 (pass); oos_2000_2026.optimized.Sharpe: research 0.68 vs checker 0.6847 (pass); oos_2000_2026.optimized.MaxDD: research -0.307 vs checker -0.3075 (pass); oos_etf_2015.etf_qqq.optimized.Sharpe: research 0.92 vs checker 0.9247 (pass); phase4_replay_1996_2026.like_for_like.CAGR: research 0.1321 vs checker 0.1321 (pass); phase4_replay_1996_2026.like_for_like.Sharpe: research 0.8322 vs checker 0.8324 (pass); phase4_replay_1996_2026.like_for_like.MaxDD: research -0.2879 vs checker -0.2878 (pass); phase4_replay_1996_2026.targets_max_abs_diff_151_runs: research 0 vs checker 2.776e-17 (pass).
 
 ## Bull-market lag (the cost of defending)
 - In the real-ETF window (2015-11..2026-09) the optimized set trailed the baseline by 1.5% CAGR a year with the QQQ proxy sleeve and 1.6% with the actual basket, for a smaller drawdown.

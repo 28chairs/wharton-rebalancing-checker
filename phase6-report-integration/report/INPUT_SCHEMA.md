@@ -10,7 +10,9 @@ Months are `YYYY-MM`; dates are `YYYY-MM-DD`. Extra columns are allowed and pass
 
 ## Phase 4 (Jimmy): `--phase4 DIR`
 
-Current location: `/workspace/wharton/checker/recommend/phase4-export/decision_log.csv` (the export's default DIR; pass it explicitly, the generator does not hardcode it).
+Current locations (pass explicitly; nothing is hardcoded):
+- **Report input:** `/workspace/wharton/checker/recommend/phase4-replay/decision_log.csv`: historical replay 1996-01..2026-09, 1,919 rows / 151 runs, `mode=replay`, `approval_status=replay-auto`, `executed=False`. Rebuild from `/workspace/wharton/checker`: `/workspace/venv/bin/python -m recommend replay --overwrite` (writes `recommend/phase4-replay/` by default), or `python -m recommend export-replay --phase6-dir recommend/phase4-replay` to re-export from the existing replay log.
+- Sample export: `/workspace/wharton/checker/recommend/phase4-export/decision_log.csv`.
 Regenerate from `/workspace/wharton/checker`: `/workspace/venv/bin/python -m recommend --log <log.jsonl> export-phase6 [--out-dir DIR]`.
 Without `--log` the live log is used, which is empty today, so the file is **header only**; the report then says "no checker runs logged yet".
 The current file is built from `recommend/examples/sample_decision_log.jsonl`: **8 FIXTURE runs, all pending approval**.
@@ -22,7 +24,7 @@ The current file is built from `recommend/examples/sample_decision_log.jsonl`: *
 | data_timestamp | **yes** | date/time | timestamp of the market data used |
 | triggers_fired | **yes** | text | `;`-separated trigger ids that fired, e.g. `T6;T2` (empty if none) |
 | reason | **yes** | text | plain-English reason line (PRD §7) |
-| approval_status | **yes** | text | `pending` / `approved` / `rejected` |
+| approval_status | **yes** | text | `pending` / `approved` / `rejected` / `replay-auto` (historical replay: no human approval). Other values print a warning |
 | approved_by, approved_at, executed | recommended | text/date/bool | human approval gate (PRD §8). `executed` is `True`/`False`; parsed case-insensitively (`true/false`, `1/0`, `yes/no`); blank or anything else = unknown (shown as `mixed/blank`, never guessed) |
 | section_b_value | recommended | float $ | Section B value at run |
 | trade_ticker, trade_side, from_weight, to_weight, amount_usd, shares | recommended | text/float | trade list (PRD §7) |
@@ -35,6 +37,21 @@ The current file is built from `recommend/examples/sample_decision_log.jsonl`: *
 | not_fired_summary | recommended | text | PRD §7 "Not fired" line |
 
 | asof_date, run_id, trade_kind | extra (Phase 4 adds them) | date/text/text | tolerated and passed through; `run_id` groups rows into runs, `asof_date` gives the data month |
+| t6_glide_fraction | extra (trailing) | float | glide progress = (m − 33)/27 at quarter-end, m = months from Jan 2028 (Q4 2030 data = 1/27 … the January 2033 run on Dec 2032 data = 26/27); shown in `exports/phase4_runs` and the T6 summary cell |
+| mode, data_notes | extra (replay) | text | `mode=replay` marks historical replay rows; `data_notes` lists proxies and skipped triggers (e.g. `skipped: T3 ...`) |
+
+**trade_kind and SGOV netting.** SGOV is netted to **one trade per run**. `trade_kind` is:
+`rebalance` (to_weight = Phase 3 target), `rebalance+sweep` (the net SGOV trade; to_weight = Phase 3 target, the actual end weight after the cash sweep is in `reason`),
+`sweep` (to_weight = post-sweep weight), or blank (run with no trades). `amount_usd` for SGOV is already net. The report **counts rows, never sums
+amounts by trade_kind**, so nothing is double counted. None of these values implies a release.
+
+**Approval values / data kind.** The report sets `data_kind` and labels everywhere (summary header, Phase 4 column title, decision-log title, provenance):
+- `historical replay (simulation)` if any row has `mode = replay` or `approval_status = replay-auto` (takes precedence);
+- `sample/fixture` if any `run_date` is in the future or `--phase4-sample` is passed;
+- otherwise `live`; a header-only file = "no checker runs logged yet".
+
+**Per-trigger state columns used by the comparator:** `t1_state` ∈ {`normal`, `defensive`, `escalated`} = SGOV tier 0 / 1 (35%) / 2 (50%);
+`t2_state`, `t4_state` ∈ {`not_fired`, `fired`, `active`, `released`, `skipped`}. A T1 move from `defensive` to `escalated` is an **escalation**, not a new fire.
 
 Agreed conventions with Phase 4 (Nov 29, 2026):
 - **`triggers_fired` = triggers in effect (fired or active), `;`-joined in PRD priority order; released triggers are excluded.** A run where a trigger is released therefore has an empty (or smaller) `triggers_fired`. The report reads the release from the reason text (`"T1 released ..."`) or a `trade_kind` containing `release`, and counts it as a release, not a missing fire. An empty month is never flagged as a mismatch.
@@ -43,8 +60,9 @@ Agreed conventions with Phase 4 (Nov 29, 2026):
 
 How the report uses the log:
 - The summary column counts, per trigger, the runs in which it was in effect and the runs in which it was released, plus their approval status (`exports/phase4_runs.csv`).
-- `exports/phase4_vs_derived.csv` compares T1/T2/T4 state changes month by month (by `asof_date` month; change = trigger entered/left the in-effect set since the previous logged run, or released) against the research-derived log. Months outside the derived log's window are labelled, not flagged.
-- **Sample vs live:** if any `run_date` is in the future, or `--phase4-sample` is passed, the log is labelled **SAMPLE/FIXTURE data (not live decisions)** everywhere (summary header and column title, decision-log title, `data_kind` column, provenance). A header-only file is labelled "no checker runs logged yet".
+- `exports/phase4_vs_derived.csv` compares T1/T2/T4 state changes month by month (by `asof_date` month) against the research-derived log. T1 changes are tier transitions from `t1_state` (fire 0→1/2, escalation 1→2, release →0; the derived side reads the tier from its SGOV weight). T2/T4 changes = entering/leaving `triggers_fired`, or `released` in `t2_state`/`t4_state` or the reason text. It covers every Phase 4 run month **and** every derived change month inside the Phase 4 window (a derived change with no Phase 4 run is a MISMATCH). Each MISMATCH carries a `reason`. Months outside the derived log's window are labelled, not flagged.
+- `exports/phase4_vs_derived_counts.csv`: fires / escalations / releases per trigger, Phase 4 vs derived, over the Phase 4 window.
+- **Replay / sample / live:** see "Approval values / data kind" above. Replay is labelled **historical replay (simulation)**, sample **SAMPLE/FIXTURE data (not live decisions)**.
 - **T5 execution is pending Claire's decision**: Phase 4's default is a full rebalance to Phase 3's post-transfer targets, not SGOV-first (PRD). The summary and limits state it as pending.
 
 ## Phase 5 (Atlas): `--phase5 DIR`

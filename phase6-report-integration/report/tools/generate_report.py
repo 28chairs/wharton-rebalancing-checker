@@ -364,42 +364,130 @@ def parse_bool(v):
     return True if t in BOOL_TRUE else (False if t in BOOL_FALSE else None)
 
 RELEASE_RE = re.compile(r"\b(T[1-6]) released\b")
+APPROVAL_VALUES = {"pending", "approved", "rejected", "replay-auto"}   # replay-auto = historical replay, no human approval
+T1_TIER = {"normal": 0, "defensive": 1, "escalated": 2}                # Phase 4 t1_state -> SGOV tier (0: target, 1: 35%, 2: 50%)
+TIER_NAME = {0: "normal", 1: "defensive 35%", 2: "escalated 50%"}
+
+def _first(g, col):
+    if col not in g.columns: return None
+    v = g[col].dropna()
+    return v.iloc[0] if len(v) else None
+
 def phase4_events(dlog):
-    """One row per Phase 4 run: triggers in effect (triggers_fired) plus triggers RELEASED that run.
-    Phase 4 excludes released triggers from triggers_fired, so a release is read from the reason text
-    ("T1 released ...") or trade_kind containing "release"; an empty triggers_fired is not a mismatch."""
+    """One row per Phase 4 run with the triggers in effect, releases, T1 tier and T2/T4 states.
+
+    Phase 4 excludes released triggers from triggers_fired. A release is read from (in order) the per-trigger
+    state column (t2_state/t4_state == "released"; t1_state back to "normal" after defensive/escalated is
+    handled in compare/transitions), the reason text ("T1 released ..."), or a trade_kind containing
+    "release". trade_kind values rebalance / rebalance+sweep / sweep / blank never imply a release.
+    Rows are counted, never summed by trade_kind (SGOV is already netted to one trade per run)."""
     key = "run_id" if "run_id" in dlog.columns else "run_date"
     rows = []
     for k, g in dlog.groupby(key, sort=False):
         fired = sorted({t for v in g["triggers_fired"].dropna().astype(str) for t in v.split(";") if t.strip()})
-        rel = sorted({m for v in g["reason"].dropna().astype(str) for m in RELEASE_RE.findall(v)})
+        rel = {m for v in g["reason"].dropna().astype(str) for m in RELEASE_RE.findall(v)}
+        for t in ("T2", "T4"):
+            if str(_first(g, f"{t.lower()}_state") or "").lower() == "released": rel.add(t)
         if "trade_kind" in g.columns and g["trade_kind"].astype(str).str.contains("release", case=False).any() and not rel:
-            rel = ["(release, trigger not named)"]
+            rel = {"(release, trigger not named)"}
         ex = [parse_bool(v) for v in g["executed"]] if "executed" in g.columns else []
         asof = g["asof_date"].iloc[0] if "asof_date" in g.columns else g["data_timestamp"].iloc[0]
-        rows.append(dict(run=k, run_date=g["run_date"].iloc[0], month=str(asof)[:7], in_effect=";".join(fired), released=";".join(rel),
+        t1s = _first(g, "t1_state"); gf = _first(g, "t6_glide_fraction")
+        rows.append(dict(run=k, run_date=g["run_date"].iloc[0], month=str(asof)[:7], mode=_first(g, "mode") or "",
+                         in_effect=";".join(fired), released=";".join(sorted(rel)),
+                         t1_state=t1s or "", t2_state=_first(g, "t2_state") or "", t4_state=_first(g, "t4_state") or "",
+                         t6_step=_first(g, "t6_step") or "", t6_glide_fraction=(round(float(gf), 4) if gf is not None else None),
                          n_rows=len(g), n_trades=int(g["trade_ticker"].notna().sum()) if "trade_ticker" in g.columns else None,
+                         trade_kinds=";".join(sorted(set(g["trade_kind"].dropna().astype(str)))) if "trade_kind" in g.columns else "",
                          approval_status=";".join(sorted(set(g["approval_status"].fillna("").astype(str)))),
                          executed=("True" if ex and all(e is True for e in ex) else "False" if ex and all(e is False for e in ex) else "mixed/blank" if ex else "")))
-    return pd.DataFrame(rows, columns=["run", "run_date", "month", "in_effect", "released", "n_rows", "n_trades", "approval_status", "executed"])
+    return pd.DataFrame(rows, columns=["run", "run_date", "month", "mode", "in_effect", "released", "t1_state", "t2_state", "t4_state",
+                                       "t6_step", "t6_glide_fraction", "n_rows", "n_trades", "trade_kinds", "approval_status", "executed"])
+
+def p4_transitions(ev):
+    """Per run, the T1/T2/T4 state changes since the previous logged run.
+    T1 uses the tier from t1_state (normal/defensive/escalated), so 35% -> 50% escalation is a T1 change;
+    falls back to in/out of triggers_fired when t1_state is absent. T2/T4: entering triggers_fired or released."""
+    out = []; prev = dict(T1=0, T2=0, T4=0)
+    for r in ev.itertuples():
+        eff = set(t for t in r.in_effect.split(";") if t); rel = set(r.released.split(";"))
+        t1 = T1_TIER.get(str(r.t1_state).lower(), 1 if "T1" in eff else 0) if r.t1_state else (1 if "T1" in eff else 0)
+        cur = dict(T1=t1, T2=int("T2" in eff), T4=int("T4" in eff))
+        ch = {}
+        for t in ("T1", "T2", "T4"):
+            if cur[t] != prev[t] or (t in rel and prev[t] == 0 and cur[t] == 0):
+                ch[t] = (prev[t], cur[t] if not (t in rel and cur[t]) else 0)
+        out.append(ch); prev = cur
+    return out
+
+def _derived_changes(derived):
+    """Derived-log month -> {trigger: (from, to)}; T1 tiers from the SGOV weight, T2/T4 on/off from the equity mix."""
+    def tier(w): return 2 if w > 0.49 else (1 if w > 0.34 else 0)
+    def t4(g, c): return int(g / (1 - c) < 0.20 / 0.95 - 1e-3)   # derived-log weights are rounded to 4 dp
+    def t2(m, c): return int(m / (1 - c) < 0.35 / 0.95 - 1e-3)
+    out = {}
+    for r in derived.itertuples():
+        d = {}
+        for t in str(r.triggers_changed).split(";"):
+            if t == "T1": d[t] = (tier(r.from_w_SGOV), tier(r.to_w_SGOV))
+            elif t == "T4": d[t] = (t4(r.from_w_GROWTH, r.from_w_SGOV), t4(r.to_w_GROWTH, r.to_w_SGOV))
+            elif t == "T2": d[t] = (t2(r.from_w_SPMO, r.from_w_SGOV), t2(r.to_w_SPMO, r.to_w_SGOV))
+        out[str(r.run_date)] = d
+    return out
+
+def _fmt(ch):
+    def one(t, a, b):
+        return f"T1 {TIER_NAME[a]}→{TIER_NAME[b]}" if t == "T1" else f"{t} {'on' if b else 'off'}"
+    return "; ".join(one(t, *ch[t]) for t in sorted(ch))
 
 def compare_logs(ev, derived):
-    """Month-by-month comparison of Phase 4 state changes vs the research-engine derived log (T1/T2/T4 only)."""
+    """Month-by-month comparison of Phase 4 T1/T2/T4 state changes (incl. T1 tier escalations and releases)
+    vs the research-engine derived log. Covers every Phase 4 run month AND every derived change month
+    inside the Phase 4 window, so a derived change with no Phase 4 run is reported too."""
+    tr = p4_transitions(ev); dch = _derived_changes(derived) if len(derived) else {}
+    p4 = {}
+    for r, ch in zip(ev.itertuples(), tr):
+        p4.setdefault(r.month, dict(run=r.run, ch={}, eff=r.in_effect, rel=r.released, t1=r.t1_state))
+        p4[r.month]["ch"].update(ch)
+    lo, hi = (min(p4), max(p4)) if p4 else ("", "")
+    dmin = min(dch) if dch else None; dmax = max(dch) if dch else None
+    months = sorted(set(p4) | {m for m in dch if lo <= m <= hi})
     out = []
-    dmap = {str(r.run_date): set(str(r.triggers_changed).split(";")) for r in derived.itertuples()} if len(derived) else {}
-    prev = set()
-    for r in ev.itertuples():
-        cur = set(t for t in r.in_effect.split(";") if t)
-        changed = {t for t in (cur ^ prev) | set(x for x in r.released.split(";") if x.startswith("T")) if t in ("T1", "T2", "T4")}
-        prev = cur
-        d = dmap.get(r.month)
-        out.append(dict(month=r.month, run=r.run, phase4_in_effect=r.in_effect, phase4_released=r.released,
-                        phase4_changes_vs_prev_run=";".join(sorted(changed)),
-                        derived_changes=";".join(sorted(d)) if d is not None else "",
-                        status=("no derived-log month (outside its window)" if d is None and changed else
-                                "match" if d is not None and d == changed else
-                                "MISMATCH" if d is not None else "no change either side")))
-    return pd.DataFrame(out)
+    for m in months:
+        a = p4.get(m); d = dch.get(m)
+        pa = a["ch"] if a else {}; dd = d or {}
+        outside = dmin is None or not (dmin <= m <= max(dmax, HEADLINE_END))
+        if a is None: status, why = "MISMATCH", "derived change but no Phase 4 run that month"
+        elif outside: status, why = ("no derived-log month (outside its window)" if pa else "no change either side"), ""
+        elif pa == dd: status, why = ("match" if pa else "no change either side"), ""
+        else:
+            status = "MISMATCH"
+            why = "; ".join(x for x in [
+                ("only Phase 4: " + _fmt({t: pa[t] for t in pa if t not in dd})) if any(t not in dd for t in pa) else "",
+                ("only derived: " + _fmt({t: dd[t] for t in dd if t not in pa})) if any(t not in pa for t in dd) else "",
+                ("different transition: " + "; ".join(f"Phase 4 {_fmt({t: pa[t]})} vs derived {_fmt({t: dd[t]})}" for t in pa if t in dd and pa[t] != dd[t]))
+                if any(t in dd and pa[t] != dd[t] for t in pa) else ""] if x)
+        out.append(dict(month=m, run=a["run"] if a else "", phase4_in_effect=a["eff"] if a else "", phase4_t1_state=a["t1"] if a else "",
+                        phase4_released=a["rel"] if a else "", phase4_changes=_fmt(pa), derived_changes=_fmt(dd), status=status, reason=why))
+    return pd.DataFrame(out, columns=["month", "run", "phase4_in_effect", "phase4_t1_state", "phase4_released", "phase4_changes", "derived_changes", "status", "reason"])
+
+def change_counts(ev, derived):
+    """Per trigger: Phase 4 vs derived-log counts of fires (off->on / tier up from normal), escalations and releases."""
+    tr = p4_transitions(ev); dch = _derived_changes(derived) if len(derived) else {}
+    lo, hi = (ev["month"].min(), ev["month"].max()) if len(ev) else ("", "")
+    def cnt(chs):
+        c = {f"{t}_{k}": 0 for t in ("T1", "T2", "T4") for k in ("fire", "escalate", "release")}
+        for ch in chs:
+            for t, (x, y) in ch.items():
+                if x == 0 and y > 0: c[f"{t}_fire"] += 1
+                elif y > x: c[f"{t}_escalate"] += 1
+                elif y == 0: c[f"{t}_release"] += 1
+                else: c[f"{t}_escalate"] += 0
+        return c
+    a = cnt(tr); b = cnt([v for m, v in dch.items() if lo <= m <= hi])
+    rows = [dict(trigger=t, event=k, phase4=a[f"{t}_{k}"], derived=b[f"{t}_{k}"]) for t in ("T1", "T2", "T4") for k in ("fire", "escalate", "release")
+            if not (t != "T1" and k == "escalate")]
+    return pd.DataFrame(rows)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -413,6 +501,7 @@ def main():
     ap.add_argument("--no-appendix", action="store_true",
                     help="skip appendix charts for 1965-07..2026-09 and 2015-11..2026-09")
     ap.add_argument("--strict", action="store_true", help="fail if any Phase 4/5 input falls back to research data")
+    ap.add_argument("--phase5-interim", action="store_true", help="label Phase 5 inputs as INTERIM (Atlas still re-running); drop for the final strict run")
     ap.add_argument("--phase4-sample", action="store_true", help="label the Phase 4 log as SAMPLE/FIXTURE data (also automatic when any run_date is in the future)")
     ap.add_argument("--signals-dir", default=CHECKER_STORE, help="Phase 1 store with signals_monthly.csv + signals_latest.json")
     ap.add_argument("--checker-monthly", default=CHECKER_MONTHLY, help="Phase 1 monthly.csv (SPMO/QUAL total returns for the T2 hit rate)")
@@ -469,14 +558,23 @@ def main():
     p4_label = ""; p4ev = None; p4cmp = None
     if dsrc == "phase4":
         future = pd.to_datetime(dlog["run_date"], errors="coerce") > pd.Timestamp(dt.date.today())
-        is_sample = a.phase4_sample or bool(future.any())
-        p4_label = ("SAMPLE/FIXTURE data (not live decisions)" if is_sample else
+        is_replay = (("mode" in dlog.columns and dlog["mode"].astype(str).str.lower().eq("replay").any())
+                     or dlog["approval_status"].astype(str).str.lower().eq("replay-auto").any())
+        is_sample = (a.phase4_sample or bool(future.any())) and not is_replay
+        p4_kind = "historical replay (simulation)" if is_replay else "sample/fixture" if is_sample else "live" if len(dlog) else "none"
+        p4_label = ("historical replay (simulation), not live decisions" if is_replay else
+                    "SAMPLE/FIXTURE data (not live decisions)" if is_sample else
                     "header only: no checker runs logged yet" if len(dlog) == 0 else "live checker runs")
-        dlog.insert(0, "data_kind", "sample/fixture" if is_sample else "live")
+        unknown = sorted(set(dlog["approval_status"].dropna().astype(str).str.lower()) - APPROVAL_VALUES)
+        if unknown: print(f"warn: unknown approval_status values {unknown} (expected {sorted(APPROVAL_VALUES)})")
+        dlog.insert(0, "data_kind", p4_kind)
         if "executed" in dlog.columns: dlog["executed"] = dlog["executed"].map(parse_bool)
-        S.log[-1]["source"] = "phase4 (SAMPLE/FIXTURE)" if is_sample else "phase4"
+        S.log[-1]["source"] = {"historical replay (simulation)": "phase4 (historical replay, simulation)",
+                               "sample/fixture": "phase4 (SAMPLE/FIXTURE)"}.get(p4_kind, "phase4")
         p4ev = phase4_events(dlog)
-        p4cmp = compare_logs(p4ev, research_decision_log(a.start, a.end))
+        p4deriv = research_decision_log(a.start, a.end)
+        p4cmp = compare_logs(p4ev, p4deriv); p4cnt = change_counts(p4ev, p4deriv)
+    if a.strict and a.phase5_interim: raise SystemExit("--strict cannot be combined with --phase5-interim (final run needs final Phase 5 output)")
     if a.strict:
         bad = [l["input"] for l in S.log if not str(l["source"]).startswith(("phase4", "phase5"))]
         if bad: raise SystemExit(f"--strict: these inputs did not come from Phase 4/5: {bad}")
@@ -485,6 +583,7 @@ def main():
     write_table(dlog, "decision_log", f"Decision log (source: {dsrc}{' · ' + p4_label if p4_label else ''})", ex, sheets)
     if p4ev is not None:
         write_table(p4ev, "phase4_runs", f"Phase 4 runs: triggers in effect, releases, approval ({p4_label})", ex, sheets)
+        write_table(p4cnt, "phase4_vs_derived_counts", f"T1/T2/T4 state changes, Phase 4 vs research-derived log ({p4_label})", ex, sheets)
         write_table(p4cmp, "phase4_vs_derived", f"Phase 4 log vs research-derived log, T1/T2/T4 state changes by month ({p4_label})", ex, sheets)
     write_table(metrics, "metrics_raw", f"Backtest metrics, raw (source: {msrc})", ex, sheets)
     write_table(fmt_metrics(metrics), "metrics", f"Backtest metrics (source: {msrc})", ex, sheets)
@@ -527,7 +626,11 @@ def main():
     if len(chk):
         chk["abs_diff"] = (chk["from_timeseries"] - chk["from_metrics"]).abs().round(5); chk["match_0.1pt"] = chk["abs_diff"] < 0.001
     write_table(chk, "consistency_check", f"Time series vs metrics table ({lead_period})", ex, sheets)
-    if validation is not None: write_table(validation, "validation", f"Phase 5 validation (source: {vsrc})", ex, sheets)
+    p5_tag = " — INTERIM (Atlas re-running)" if a.phase5_interim else ""
+    if validation is not None:
+        write_table(validation, "validation", f"Phase 5 validation (source: {vsrc}{p5_tag})", ex, sheets)
+        S.log.append(dict(input="validation_summary", source=f"{vsrc}{p5_tag}", path="", rows=len(validation),
+                          modified=f"{int(validation['pass'].map(parse_bool).fillna(False).sum())}/{len(validation)} pass"))
 
     # ---------- 2. charts (lead window = default 1996-01..2026-09)
     charts = make_charts(ts, ch)
@@ -552,19 +655,41 @@ def main():
         if ep is None: return float("nan")
         r = ep[(ep["episode"].str.startswith(epi)) & (ep["config"] == cfg)]
         return float(r[col].iloc[0]) if len(r) else float("nan")
-    def V(trig):
+    def V(trig, short=False):
         if validation is None: return P5
-        r = validation[validation["trigger"].astype(str) == trig]
+        r = validation if trig == "*" else validation[validation["trigger"].astype(str) == trig]
         if not len(r): return P5
-        return "; ".join(f"{x.metric}: research {x.research_value} vs checker {x.checker_value} ({'pass' if str(x['pass']).lower() in ('true','1','pass') else 'FAIL'})" for _, x in r.iterrows())
+        def f(v):
+            try: return f"{float(v):.4g}"
+            except (TypeError, ValueError): return str(v)
+        ok = r["pass"].map(lambda v: str(v).strip().lower() in ("true", "1", "pass"))
+        if short:
+            bad = r[~ok]
+            return f"{int(ok.sum())}/{len(r)} checks pass" + ("" if not len(bad) else "; FAIL: " + ", ".join(bad["metric"].astype(str)))
+        return "; ".join(f"{x.metric}: research {f(x.research_value)} vs checker {f(x.checker_value)} ({'pass' if k else 'FAIL'})" for (_, x), k in zip(r.iterrows(), ok))
     def L(trig):
         if dsrc != "phase4": return P4
         if not len(p4ev): return "no runs in Phase 4 log yet (header only)"
         n = int(p4ev["in_effect"].str.split(";").map(lambda x: trig in x).sum())
         nr = int(p4ev["released"].str.split(";").map(lambda x: trig in x).sum())
         appr = p4ev[p4ev["in_effect"].str.split(";").map(lambda x: trig in x)]["approval_status"].unique().tolist()
-        tag = "SAMPLE" if p4_label.startswith("SAMPLE") else "live"
-        return (f"{tag}: in effect in {n} of {len(p4ev)} run(s)" + (f", released in {nr}" if nr else "") +
+        tag = "REPLAY" if p4_label.startswith("historical replay") else "SAMPLE" if p4_label.startswith("SAMPLE") else "live"
+        extra = ""
+        if trig in ("T1", "T2", "T4"):
+            c = p4cnt[p4cnt["trigger"] == trig].set_index("event")
+            extra = "; fires " + f"{c.loc['fire','phase4']} (derived {c.loc['fire','derived']})" + \
+                    (f", escalations {c.loc['escalate','phase4']} (derived {c.loc['escalate','derived']})" if trig == "T1" else "") + \
+                    f", releases {c.loc['release','phase4']} (derived {c.loc['release','derived']})"
+            nr = 0
+        notes = dlog["data_notes"].dropna().astype(str) if "data_notes" in dlog.columns else pd.Series(dtype=str)
+        if n == 0 and len(notes) and notes.str.contains(f"skipped: {trig}\\b", regex=True).all():
+            extra += f"; skipped in every run (no point-in-time data; see data_notes)"
+        elif n == 0 and trig in ("T5", "T6") and len(p4ev) and p4ev["month"].max() < ("2029-01" if trig == "T5" else "2030-10"):
+            extra += f"; not scheduled within the log window (ends {p4ev['month'].max()})"
+        if trig == "T6":
+            gf = p4ev["t6_glide_fraction"].dropna()
+            if len(gf): extra += f"; glide fraction {gf.min():.3f}→{gf.max():.3f} (= (m−33)/27 at quarter-end)"
+        return (f"{tag}: in effect in {n} of {len(p4ev)} run(s)" + (f", released in {nr}" if nr else "") + extra +
                 (f"; approval: {', '.join(appr)}" if n else ""))
     T1O = "T1 optimized (defensive tiers + SMA re-entry)"; T1R = "T1 original (deploy SGOV, scaled 10-15%)"
     T2O = "T2 optimized (3 mo + 1.5% cum, 10 pts, 6-mo hold)"; T2R = "T2 original (3 mo, shift 17.5 pts, exit on reversal)"
@@ -620,7 +745,7 @@ def main():
       "Hard requirement: the ten $50,000 payments (2033–2042) must be funded with high certainty. An early SGOV earmark gives up growth.",
       f"Monte Carlo ({t5src}), 2% reserve yield: P(funded with B) {pct(T5('historical',0.02,'no earmark'))} with transfer-in-2033-only vs {pct(T5('historical',0.02,'T5 earmark'))} with early earmark; equity −3%/yr haircut: {pct(T5('haircut',0.02,'no earmark'))} vs {pct(T5('haircut',0.02,'T5 earmark'))}. Model, not a backtest."),
      ("T6 · Horizon glide (priority 2)",
-      "From Q4 2030, move in 10 equal quarterly steps from 35/40/20/5 to 10/50/5/35 (SPMO/QUAL/Growth/SGOV). Q4 2030 is the first move; January 2033 lands exactly on the end mix.",
+      "From Q4 2030, move in 10 equal quarterly steps from 35/40/20/5 to 10/50/5/35 (SPMO/QUAL/Growth/SGOV). Q4 2030 is the first move; January 2033 lands exactly on the end mix. Phase 4 logs `t6_glide_fraction` = (m−33)/27 at quarter-end (m = months from Jan 2028), so the January 2033 run on December 2032 data shows 26/27.",
       "Narrows the 2031→2033 outcome range Laura must quote to co-sponsors in 2031, and builds SGOV for the 2033 reserve.",
       (f"{int(gg['n_windows'])} rolling 5-yr windows, optimized T1+T2+T4: 2031→33 return IQR {num(gn['seg31_33_IQR'],3)} → {num(gg['seg31_33_IQR'],3)} with glide; median end value {usdk(gn['Median'])} → {usdk(gg['Median'])}; P(loss) {pct(gn['P_loss'])} → {pct(gg['P_loss'])}." if gn is not None and gg is not None else P5)),
      ("T1 · Market correction: defend, then redeploy (priority 3)",
@@ -647,12 +772,12 @@ def main():
             f"Sharpe {num(M(OPT_CFG,primary_prefix,'Sharpe'))} vs {num(M(BASE_CFG,primary_prefix,'Sharpe'))} · max DD {pct(M(OPT_CFG,primary_prefix,'MaxDD'))} vs {pct(M(BASE_CFG,primary_prefix,'MaxDD'))} · "
             f"OOS (2000–) Sharpe {num(M(OPT_CFG,'OOS','Sharpe'))} vs {num(base_oos)}. "
             f"Full-history reference ({full_label}): CAGR {pct(M(OPT_CFG,'FULL','CAGR'))} vs {pct(M(BASE_CFG,'FULL','CAGR'))} · Sharpe {num(M(OPT_CFG,'FULL','Sharpe'))} vs {num(M(BASE_CFG,'FULL','Sharpe'))} · max DD {pct(M(OPT_CFG,'FULL','MaxDD'))} vs {pct(M(BASE_CFG,'FULL','MaxDD'))}. "
-            f"Checker reproduction (Phase 5): {V('combined')}.\n\n"
+            f"Checker reproduction (Phase 5{', INTERIM' if a.phase5_interim else ''}): {V('combined', short=True)}; all triggers: {V('*', short=True) if validation is not None else P5}.\n\n"
             "Priority when several fire: T5 > T6 > T1 > T4 > T2 > T3. SGOV = max(glide, T1 tier). The checker recommends; a person approves.\n\n"
-            + (f"> **Decision log is {p4_label}:** {len(p4ev)} Phase 4 runs, {int(p4ev['n_trades'].sum())} trade rows; approval status: {', '.join(sorted(set(';'.join(p4ev['approval_status']).split(';'))))}; executed: {', '.join(sorted(set(p4ev['executed'])))}. These are illustrative checker outputs, not decisions taken.\n\n" if p4ev is not None and len(p4ev) else ""))
+            + (f"> **Decision log is {p4_label}:** {len(p4ev)} Phase 4 runs, {int(p4ev['n_trades'].sum())} trade rows; approval status: {', '.join(sorted(set(';'.join(p4ev['approval_status']).split(';'))))}; executed: {', '.join(sorted(set(p4ev['executed'])))}. {"Simulated checker runs over history (replay), not decisions taken." if p4_label.startswith("historical replay") else "These are illustrative checker outputs, not decisions taken."}\n\n" if p4ev is not None and len(p4ev) else ""))
     rows = pd.DataFrame([dict(Trigger=t, Rule=r, Reason=w, **{"Backtest evidence": e},
-                              **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), ("Fired in Phase 4 log (SAMPLE/FIXTURE, not live)" if p4_label.startswith("SAMPLE") else "Fired in live log (Phase 4)"): L(t.split(" ")[0])}) for t, r, w, e in trig])
-    summary_md = head + md_table(rows) + "\n\nSources: " + ", ".join(f"`{l['path']}`" for l in S.log if l["source"] != "missing") + \
+                              **{"Checker reproduction (Phase 5)": V(t.split(" ")[0]), ("Fired in Phase 4 replay (historical simulation, not live)" if p4_label.startswith("historical replay") else "Fired in Phase 4 log (SAMPLE/FIXTURE, not live)" if p4_label.startswith("SAMPLE") else "Fired in live log (Phase 4)"): L(t.split(" ")[0])}) for t, r, w, e in trig])
+    summary_md = head + md_table(rows) + "\n\nSources: " + ", ".join(f"`{l['path']}`" for l in S.log if l["source"] != "missing" and l.get("path")) + \
         ". Proxy data before ETFs exist (see Limits). Not personal investment advice.\n"
     open(f"{sm}/trigger_summary.md", "w").write(summary_md)
     open(f"{sm}/trigger_summary.html", "w").write(md_to_html(summary_md, "Trigger summary"))

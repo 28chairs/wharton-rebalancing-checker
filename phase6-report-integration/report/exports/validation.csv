@@ -1,0 +1,37 @@
+trigger,metric,research_value,checker_value,pass,tolerance,checker_profile,checker_value_research_match,pass_research_match,research_engine_value,research_engine_pass,source
+combined,headline_1996.optimized.CAGR,0.124,0.12395237747524046,True,0.0005,shipped (config/thresholds.toml as checked in),0.12395237747524046,True,0.12395237747524046,True,rebalancing-checker-prd.md:211
+combined,headline_1996.optimized.Sharpe,0.78,0.7792927612175112,True,0.005,shipped (config/thresholds.toml as checked in),0.7792927612175112,True,0.7792927612175113,True,rebalancing-checker-prd.md:211
+combined,headline_1996.optimized.MaxDD,-0.307,-0.30741739721678063,True,0.0005,shipped (config/thresholds.toml as checked in),-0.30741739721678063,True,-0.3074173972167804,True,rebalancing-checker-prd.md:211
+combined,headline_1996.baseline.CAGR,0.124,0.1237290144395573,True,0.0005,shipped (config/thresholds.toml as checked in),0.1237290144395573,True,0.1237290144395573,True,rebalancing-checker-prd.md:211
+combined,headline_1996.baseline.Sharpe,0.69,0.6866842915329484,True,0.005,shipped (config/thresholds.toml as checked in),0.6866842915329484,True,0.6866842915329484,True,rebalancing-checker-prd.md:211
+combined,headline_1996.baseline.MaxDD,-0.467,-0.4668813089129529,True,0.0005,shipped (config/thresholds.toml as checked in),-0.4668813089129529,True,-0.4668813089129529,True,rebalancing-checker-prd.md:211
+combined,full_period.optimized.CAGR,0.125,0.12540087019484325,True,0.0005,shipped (config/thresholds.toml as checked in),0.12540087019484325,True,0.12540087019484325,True,optimized-triggers.md:82
+combined,full_period.optimized.Sharpe,0.62,0.6209141739769141,True,0.005,shipped (config/thresholds.toml as checked in),0.6209141739769141,True,0.6209141739769145,True,optimized-triggers.md:82
+combined,full_period.optimized.MaxDD,-0.307,-0.30741739721678085,True,0.0005,shipped (config/thresholds.toml as checked in),-0.30741739721678085,True,-0.30741739721678096,True,optimized-triggers.md:82
+combined,oos_2000_2026.optimized.Sharpe,0.68,0.6846557697619301,True,0.005,shipped (config/thresholds.toml as checked in),0.6846557697619301,True,0.6846557697619302,True,optimized-triggers.md:84
+combined,oos_2000_2026.optimized.MaxDD,-0.307,-0.30749171345508,True,0.0005,shipped (config/thresholds.toml as checked in),-0.30749171345508,True,-0.30749171345508,True,optimized-triggers.md:84
+combined,oos_etf_2015.etf_qqq.optimized.Sharpe,0.92,0.9246957304097315,True,0.005,shipped (config/thresholds.toml as checked in),0.9246957304097315,True,0.924695730409731,True,optimized-triggers.md:111
+T1,full_period.t1_optimized.Sharpe,0.61,0.6104603850127653,True,0.005,shipped (config/thresholds.toml as checked in),0.6104603850127653,True,0.6104603850127654,True,optimized-triggers.md:64
+T1,full_period.t1_optimized.MaxDD,-0.36,-0.35973734767095,True,0.0005,shipped (config/thresholds.toml as checked in),-0.35973734767095,True,-0.3597373476709502,True,optimized-triggers.md:64
+T1,episode_trades.egfc.t1_on,2008-01,2008-01,True,0.0,shipped (config/thresholds.toml as checked in),2008-01,True,2008-01,True,trigger-market-research.md:56
+T1,episode_trades.egfc.t1_off,2009-06,2009-06,True,0.0,shipped (config/thresholds.toml as checked in),2009-06,True,2009-06,True,trigger-market-research.md:56
+T2,full_period.t2_optimized.Sharpe,0.55,0.5507153897836269,True,0.005,shipped (config/thresholds.toml as checked in),0.5507153897836269,True,0.5507153897836269,True,optimized-triggers.md:70
+T2,full_period.t2_optimized.MaxDD,-0.461,-0.4611136862392502,True,0.0005,shipped (config/thresholds.toml as checked in),-0.4611136862392502,True,-0.4611136862392502,True,optimized-triggers.md:70
+T4,full_period.t4_optimized.Sharpe,0.56,0.5587851008686286,True,0.005,shipped (config/thresholds.toml as checked in),0.5587851008686286,True,0.5587851008686286,True,optimized-triggers.md:76
+T4,oos_2000_2026.t4_optimized.Sharpe,0.59,0.5876287682899215,True,0.005,shipped (config/thresholds.toml as checked in),0.5876287682899215,True,0.5876287682899215,True,optimized-triggers.md:78
+T4,episode_trades.edotcom.t4_on,1999-01,1999-01,True,0.0,shipped (config/thresholds.toml as checked in),1999-01,True,1999-01,True,trigger-market-research.md:47
+T5,t5_mc.historical.y0.02.transfer_2033.P_funded_with_B,0.9420000000000001,0.9424,True,0.0005,shipped (config/thresholds.toml as checked in),0.9424,True,0.9424,True,optimized-triggers.md:142
+T5,t5_mc.haircut.y0.02.transfer_2033.P_funded_with_B,0.887,0.8866,True,0.0005,shipped (config/thresholds.toml as checked in),0.8866,True,0.8866,True,optimized-triggers.md:146
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.Median,260800.0,260812.8059706383,True,50.0,shipped (config/thresholds.toml as checked in),260812.8059706383,True,260812.8059706383,True,optimized-triggers.md:127
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.seg31_33_IQR,0.244,0.24363571209834256,True,0.0005,shipped (config/thresholds.toml as checked in),0.24363571209834256,True,0.24363571209834256,True,optimized-triggers.md:127
+T6,rolling_5y.optimized.end_10-50-5-35.start_33.P5,176300.0,176307.1995687281,True,50.0,shipped (config/thresholds.toml as checked in),176307.1995687281,True,176307.19956872816,True,optimized-triggers.md:127
+T3,t3_snapshot.act_names_n_fail_ge_2,NWSA;SHOP,NWSA;SHOP,True,exact,shipped (config/thresholds.toml as checked in),NWSA;SHOP,True,,,"backtest/t3_snapshot.csv (research, t3snap2.py) vs phase5_out/t3_snapshot.csv (checker Phase 2 evaluate_t3)"
+T3,t3_snapshot.watch_names_n_fail_eq_1,ADSK;FIG,ADSK;FIG,True,exact,shipped (config/thresholds.toml as checked in),ADSK;FIG,True,,,"backtest/t3_snapshot.csv (research, t3snap2.py) vs phase5_out/t3_snapshot.csv (checker Phase 2 evaluate_t3)"
+T3,t3_snapshot.n_fail_tickers_matching,11,11,True,exact,shipped (config/thresholds.toml as checked in),11,True,,,"per-ticker n_fail, same files"
+combined,phase4_replay_1996_2026.like_for_like.CAGR,0.132115,0.1321273271462562,True,0.0005,"Phase 4 historical replay (whole shares, $100 min, no costs)",,,0.1321148479776333,,"research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv"
+combined,phase4_replay_1996_2026.like_for_like.Sharpe,0.832163,0.8324498701863409,True,0.005,"Phase 4 historical replay (whole shares, $100 min, no costs)",,,0.8321631331566021,,"research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv"
+combined,phase4_replay_1996_2026.like_for_like.MaxDD,-0.28789,-0.2877938853477733,True,0.0005,"Phase 4 historical replay (whole shares, $100 min, no costs)",,,-0.2878902231578912,,"research engine rules on the replay's own prices/run dates/targets (fractional, no costs) vs replay NAV; results/phase4_replay/decomposition.csv"
+T1,phase4_replay_1996_2026.T1_state_change_months,identical sequence,identical,True,exact,Phase 4 historical replay,,,,,results/phase4_replay/triggers.csv
+T2,phase4_replay_1996_2026.T2_state_change_months,identical sequence,identical,True,exact,Phase 4 historical replay,,,,,results/phase4_replay/triggers.csv
+T4,phase4_replay_1996_2026.T4_state_change_months,identical sequence,identical,True,exact,Phase 4 historical replay,,,,,results/phase4_replay/triggers.csv
+combined,phase4_replay_1996_2026.targets_max_abs_diff_151_runs,0.0,2.7755575615628914e-17,True,1e-06,Phase 4 historical replay,,,,,results/phase4_replay/targets.csv

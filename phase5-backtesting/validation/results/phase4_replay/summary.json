@@ -1,0 +1,121 @@
+{
+ "inputs": {
+  "decision_log.csv": "404e2677df1f",
+  "decision_log_replay_1996_2026.jsonl": "842a713293dd",
+  "phase1_monthly.csv": "e80f93b747eb",
+  "replay_vs_research.md": "5bd15af4446f"
+ },
+ "runs": 151,
+ "csv_rows": 1919,
+ "trade_rows_jsonl": 1919,
+ "nav_rebuild_max_abs_diff_usd": 0.004937750520184636,
+ "trade_price_max_rel_diff": 3.368058562160359e-15,
+ "triggers_identical": {
+  "T1": true,
+  "T2": true,
+  "T4": true
+ },
+ "targets_max_abs_diff": 2.7755575615628914e-17,
+ "growth_split_max_dev": 2.7755575615628914e-17,
+ "run_dates": {
+  "research": 151,
+  "replay": 151,
+  "only_research": [],
+  "only_replay": []
+ },
+ "trade_size": {
+  "n": 151,
+  "max_abs_diff_pct_nav": 0.0243156279547581,
+  "median_abs_diff_pct_nav": 0.0031605417015019314,
+  "mean_turnover_replay": 0.08060231002383403,
+  "mean_turnover_research": 0.0796436637235543
+ },
+ "metrics": {
+  "replay": {
+   "CAGR": 0.1321273271462562,
+   "Vol": 0.13286726720153758,
+   "Sharpe": 0.8324498701863409,
+   "Sortino": 1.3354964852611815,
+   "MaxDD": -0.2877938853477733,
+   "Calmar": 0.4591040111453101
+  },
+  "research_optimized": {
+   "CAGR": 0.12395237747524046,
+   "Vol": 0.13247373206926816,
+   "Sharpe": 0.7792927612175113,
+   "Sortino": 1.2376010541124183,
+   "MaxDD": -0.3074173972167804,
+   "Calmar": 0.40320547437279036
+  },
+  "research_baseline": {
+   "CAGR": 0.1237290144395573,
+   "Vol": 0.154769042813731,
+   "Sharpe": 0.6866842915329484,
+   "Sortino": 1.055295290658989,
+   "MaxDD": -0.4668813089129529,
+   "Calmar": 0.2650117108513886
+  }
+ },
+ "maxdd": {
+  "replay": [
+   -0.2877938853477733,
+   "2007-10",
+   "2009-02"
+  ],
+  "research": [
+   -0.3074173972167804,
+   "2000-03",
+   "2002-09"
+  ]
+ },
+ "final_value": {
+  "replay": 6813510.321508,
+  "research": 5452422.497323258
+ },
+ "proxy_months": {
+  "SPMO": [
+   "1995-12",
+   "2015-09"
+  ],
+  "QUAL": [
+   "1995-12",
+   "2013-06"
+  ],
+  "SGOV": [
+   "1995-12",
+   "2020-05"
+  ],
+  "MSFT": null,
+  "AVGO": [
+   "1995-12",
+   "2009-07"
+  ],
+  "TSM": [
+   "1995-12",
+   "1997-09"
+  ],
+  "ANET": [
+   "1995-12",
+   "2014-05"
+  ],
+  "ADBE": null,
+  "NWSA": [
+   "1995-12",
+   "2013-05"
+  ],
+  "ADSK": null,
+  "SHOP": [
+   "1995-12",
+   "2015-04"
+  ],
+  "FIG": [
+   "1995-12",
+   "2025-06"
+  ],
+  "SCHL": null,
+  "DUOL": [
+   "1995-12",
+   "2021-06"
+  ]
+ }
+}

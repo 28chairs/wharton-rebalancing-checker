@@ -3,7 +3,7 @@
 **Client:** Laura Gao · **Team:** Wharton Global High School Investment Competition 2026–27
 **Status:** Draft v3 · **Source for the trigger rules:** `optimized-triggers.md` and `trigger-market-research.md`
 
-**v3 change note (Nov 29, 2026):** The Phase 6 report and the Phase 5 headline comparison now lead with January 1996–September 2026, not the full 1965–2026 history or the 2015+ real-ETF window. Those two windows remain available as reference or appendix views. Headline 1996–now figures below were computed by running the research backtest engine; they were not typed in. The Trigger 5 Monte Carlo (cautious-case 88.7% vs the 95% target) is unchanged. Trigger 6 moves in 10 equal quarterly steps: Q4 2030 is the first move, and January 2033 lands exactly on 10/50/5/35. Phase 2 emits trigger states only; Phase 3 owns weights and conflict resolution.
+**v3 change note (Nov 29, 2026):** The Phase 6 report and the Phase 5 headline comparison now lead with January 1996–September 2026, not the full 1965–2026 history or the 2015+ real-ETF window. Those two windows remain available as reference or appendix views. Headline 1996–now figures below were computed by running the research backtest engine; they were not typed in. The Trigger 5 Monte Carlo (cautious-case 88.7% vs the 95% target) is unchanged. Trigger 6 follows the research's monthly glide fraction, applied at quarter-ends; January 2033 lands at 26/27 of the way to 10/50/5/35 (see §T6). Phase 2 emits trigger states only; Phase 3 owns weights and conflict resolution.
 
 ---
 
@@ -73,7 +73,7 @@ The growth sleeve is split into two slices:
 
 ### Trigger 6: Glide path to a conservative mix
 - **Start:** Q4 2030 (the first move).
-- **Path:** move in **10 equal quarterly steps** from the current targets to **SPMO 10 / QUAL 50 / growth 5 / SGOV 35**. January 2033 lands exactly on that end mix.
+- **Path:** move from the current targets to **SPMO 10 / QUAL 50 / growth 5 / SGOV 35** by the research's monthly fraction, a = clip((m−33)/27, 0, 1) with m = 0 at January 2028. It is evaluated at each quarter-end close and traded only quarterly. The first move is Q4 2030 (a = 2/27). The January 2033 trade uses December 2032 data, so it lands at a = 26/27 (about SPMO 10.9 / QUAL 49.6 / growth 5.6 / SGOV 33.9). The exact end mix arrives the following quarter. This matches the research backtest and its published figures. A 10-equal-quarterly-steps mode remains available as a setting.
 
 ## 5. Priority when several triggers fire
 
@@ -112,7 +112,7 @@ Run: 2031-01-02  |  Section B value: $___  |  Triggers fired: T6, T2
 Trade                    From -> To weight   Amount    Reason
 Sell SPMO                30% -> 20%          $___      T2: SPMO trailed S&P 3 months, -1.8% total
 Buy QUAL                 45% -> 55%          $___      T2 shift (6 months, ends 2031-07)
-Glide step               ...                 ...       T6: quarter 2 of 10 toward 10/50/5/35
+Glide step               ...                 ...       T6: glide 7.4% (2/27) toward 10/50/5/35
 Not fired: T1 (S&P -4% from high), T3 (no 2-of-3 fails), T4 (z = 1.2), T5 (watch: A at 98% of path)
 ```
 
@@ -186,7 +186,7 @@ flowchart LR
 - **Deliverables:**
   - **T2 shift:** the fixed 10-point SPMO-to-QUAL shift, plus a two-asset mean-variance tilt from trailing returns. The tilt is logged alongside the shift and capped at 10 points.
   - **T4 trim:** cut the sleeve from 20% to 10%, pro-rata across both slices, with the proceeds going to QUAL. Restore below z = 0.5.
-  - **T6 glide path:** 10 equal quarterly steps from current targets to 10/50/5/35. Q4 2030 is the first move; January 2033 lands exactly on the end mix.
+  - **T6 glide path:** research monthly fraction a = clip((m−33)/27, 0, 1), evaluated at quarter-end; Q4 2030 is the first move (2/27); January 2033 lands at 26/27, with the exact end mix the next quarter.
   - **T1 SGOV levels:** 35% or 50%, funded pro-rata. When the glide path also sets SGOV, take the higher level.
   - **T5 transfer:** the reserve projection and min(shortfall, B), funded from SGOV first.
   - **Weight checks:** weights sum to 100%, nothing negative, sleeve names capped at 3%, no leverage.

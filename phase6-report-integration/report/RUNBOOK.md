@@ -44,21 +44,33 @@ cd /workspace/wharton/checker
 - Without `--log` the export reads the live log, which is empty today: you get a **header-only** `decision_log.csv`, which means no live checker runs yet. The report then shows "no runs in Phase 4 log yet (header only)".
 - The default export folder is `recommend/phase4-export/`; pass whatever folder Phase 4 uses to `--phase4`, nothing is hardcoded.
 
-Today's run (Phase 5 still pending, so no `--strict`):
+**Historical replay (the report's Phase 4 input):**
+```
+cd /workspace/wharton/checker
+/workspace/venv/bin/python -m recommend replay --overwrite                              # rebuild replay log + recommend/phase4-replay/decision_log.csv
+/workspace/venv/bin/python -m recommend export-replay --phase6-dir recommend/phase4-replay   # re-export only
+```
+Rows are `mode=replay`, `approval_status=replay-auto`, `executed=False`; the report labels them **historical replay (simulation)** automatically (do not pass `--phase4-sample`).
+SGOV is netted to one trade per run (`trade_kind` = rebalance / rebalance+sweep / sweep / blank); the report counts rows and never sums by kind.
+
+Interim run (Phase 5 still being re-run by Atlas, so no `--strict`):
 ```
 cd /workspace/wharton/report
-/workspace/venv/bin/python tools/generate_report.py --phase4 /workspace/wharton/checker/recommend/phase4-export/
+/workspace/venv/bin/python tools/generate_report.py \
+  --phase4 /workspace/wharton/checker/recommend/phase4-replay \
+  --phase5 /workspace/wharton/phase5_out --phase5-interim
 ```
+`--phase5-interim` labels the Phase 5 numbers INTERIM in the summary header, validation table and provenance. It cannot be combined with `--strict`.
 
 ## 2. Produce fresh Phase 4 and Phase 5 output
 Have Phase 4 write `decision_log.csv` and Phase 5 write the files listed in `INPUT_SCHEMA.md`, e.g. to
 `/workspace/wharton/checker/recommend/phase4-export/` (Phase 4's default) and `/workspace/wharton/phase5_out/` (any folder name except dist/build/out/coverage/target).
 
-## 3. Regenerate the report from them (final run uses --strict)
+## 3. Regenerate the report from them (final run uses --strict; only after Atlas's phase5_out is confirmed final)
 ```
 cd /workspace/wharton/report
 /workspace/venv/bin/python tools/generate_report.py \
-  --phase4 /workspace/wharton/checker/recommend/phase4-export \
+  --phase4 /workspace/wharton/checker/recommend/phase4-replay \
   --phase5 /workspace/wharton/phase5_out \
   --strict
 ```
@@ -69,7 +81,7 @@ column stops with `[schema] ... missing required columns`.
 1. Console JSON: `metrics`, `timeseries`, `decision_log` should all say `phase5` / `phase4`;
    `consistency_all_match` must be `true` (time series reproduce the metrics table's headline 1996–now CAGR and max DD within 0.1 pt).
 1b. `exports/provenance.csv`: rows `signals`, `signals_latest`, `spmo_qual_monthly_returns` should say `phase1`, with today's timestamp.
-1c. `grep -c "SAMPLE/FIXTURE" summary/trigger_summary.md` → must be 0 for the submission (the log must be live runs, not fixtures). Check T5 wording against Claire's funding-order decision.
+1c. `grep -c "SAMPLE/FIXTURE" summary/trigger_summary.md` → must be 0 for the submission (use the replay, not fixtures); `grep -c INTERIM summary/trigger_summary.md` → 0. `exports/phase4_vs_derived.csv`: count of `MISMATCH` should be 0 (each one has a `reason`). Check T5 wording against Claire's funding-order decision.
 2. `grep -c "PENDING PHASE" summary/trigger_summary.md` → should be 0 for the final submission.
 3. Open `charts/*.png`, `summary/trigger_summary.html`, `summary/limits.html`, `exports/report_tables.xlsx`.
 4. `exports/provenance.csv` lists the exact file and timestamp behind every number: cite it in the appendix.

@@ -136,3 +136,79 @@ rows fill the report's T3 "Checker reproduction (Phase 5)" cell, which was the l
 | `--phase5 phase5_out` | 0 | metrics, timeseries, t3, sweeps: phase5; consistency_all_match true; 6 placeholders, all `[PENDING PHASE 4]` |
 | `--phase5 phase5_out --phase4 checker/recommend/phase4-export --phase4-sample --strict` | 0 | nothing flagged; 0 placeholders; log labelled SAMPLE/fixture |
 | `--phase5 phase5_out --strict` (no Phase 4) | 1 | `--strict: these inputs did not come from Phase 4/5: ['decision_log']` |
+
+## 7. Phase 4 historical replay (Jimmy) vs research engine, 1996-01..2026-09 (Nov 29, 1:00–1:10 PM PT)
+Replay under test: `checker/recommend/phase4-replay/decision_log.csv`, 1,919 trade rows over 151 runs. It is byte-identical to
+`phase4-export/decision_log_replay_1996_2026.csv` and comes with its JSONL log. Frozen copies with sha256 are in
+`validation/inputs/phase4_replay/`. I did not re-run the replay (`--overwrite` not used).
+
+Independent diff: `validation/phase4_replay/compare_replay.py` → `results/phase4_replay/`. It imports nothing from
+`checker/recommend`. It rebuilds the price book (Phase 1 `monthly.csv` adj_close, back-extended with the research sleeve
+series), the replay NAV (from the logged trades) and the research states, targets, trades and metrics (`research_snapshot`).
+
+| check | result |
+|---|---|
+| NAV rebuilt from the logged trades vs logged `section_b_value` | max diff $0.005 at 151 runs; trade prices identical (rel. 3e-15) |
+| T1 / T2 / T4 state-change months | **identical** (T1 22 changes incl. tiers, T2 24, T4 2) — the report's own Phase 4 vs derived check also shows 50 match / 0 mismatch |
+| Phase 3 targets at all 151 runs (SPMO/QUAL/growth/SGOV) | **identical**, max diff 2.8e-17. The growth split across the 11 names is IPS-proportional (dev 2.8e-17) |
+| run (trade) dates | **identical**: 151 research rebalance months (quarter-ends + state changes) = 151 replay runs |
+| post-trade weights vs targets | within 0.16 pt (whole shares) |
+| trade sizes per sleeve (% of NAV, signed) | median abs diff 0.32% of NAV, max 2.43% (2026-06); mean turnover per run 8.06% replay vs 7.96% research. Cause: the single names drift differently from GRO between runs, so the amounts needed to get back to the same target differ. Targets and dates are the same. |
+| research `timeseries.csv` (phase5_out) vs research engine | max return diff 4e-16; target weights = replay targets exactly |
+| monthly returns, replay vs research | correlation 0.993, tracking error 1.6%/yr; end wealth 1.25× research |
+
+Metrics, HEADLINE 1996-01..2026-09:
+
+| | CAGR | Sharpe | max DD (peak → trough) |
+|---|---|---|---|
+| research optimized (reference headline) | 12.40% | 0.779 | −30.74% (2000-03 → 2002-09) |
+| replay (rebuilt NAV) | 13.21% | 0.832 | −28.78% (2007-10 → 2009-02) |
+
+Episode worst drawdowns, replay vs research: dot-com −27.40% vs −30.74%; GFC −28.78% vs −28.44%; COVID −13.40% vs −13.28%;
+2022 −22.14% vs −21.19%. The SGOV peaks Jimmy lists (52.0% 2002-08, 56.1% 2008-11, 50.0% 2020-03) are reproduced exactly. They are
+month-end weights after drift in months without a run, not weights right after trades.
+
+**Jimmy's claims:**
+- Trigger months identical: verified.
+- Targets within 1e-6: verified (2.8e-17).
+- Max DD −28.8% vs −30.7%: verified.
+- CAGR 13.2% vs 12.4%: verified.
+- Episode figures: verified.
+- His three causes are right, but they are far from equal. Single names explain ~94% of the drawdown gap.
+
+**Decomposition** (fractional simulator, `results/phase4_replay/decomposition.csv`; step L0b reproduces the engine exactly):
+
+| step | CAGR | Sharpe | max DD | Δ max DD (pts) | share of gap |
+|---|---|---|---|---|---|
+| L0 research engine (5 bps costs) | 12.395% | 0.7793 | −30.742% | | |
+| L1 no trading costs | 12.439% | 0.7823 | −30.627% | +0.114 | 5.8% |
+| L2 replay run dates + targets | 12.439% | 0.7823 | −30.627% | 0 | 0% |
+| L3 Phase 1 SPMO/QUAL/SGOV prices | 12.439% | 0.7823 | −30.627% | 0 | 0% (returns equal the research series within 1e-6) |
+| L4 single growth names instead of GRO (BusEq before 1999-04, QQQ after) | 13.211% | 0.8322 | −28.789% | +1.838 | 93.7% |
+| L5 replay as logged (whole shares, $100 minimum, SGOV sweep) | 13.213% | 0.8324 | −28.779% | +0.010 | 0.5% |
+
+Applying the single names directly on L1 (the other order) gives the same L4 numbers, so the attribution does not depend on order.
+- CAGR gap (+0.82 pt): costs +0.04, single names +0.77, whole shares +0.00.
+- Why the drawdown improves: the replay's real names that traded in 2000–02 (MSFT, ADBE, ADSK, SCHL, TSM) fell less than BusEq/QQQ,
+  so the dot-com drawdown shrinks to −27.4%. The worst drawdown then becomes the GFC, where the replay is slightly *worse* (−28.8%
+  vs −28.4%).
+
+**Unexplained variance:** none. After the four steps, the residual is 0 in max DD, CAGR and Sharpe at the printed precision. Not
+separated: the whole-share, $100-minimum and SGOV-sweep effects are measured together (+0.01 pt).
+
+**Caveats for the report (not defects):**
+1. **Hindsight selection.** The replay holds today's 11 growth names back to 1996. Names that listed later (AVGO 2009, SHOP 2015,
+   DUOL 2021, FIG 2025, …) use the GRO proxy before listing. The +0.8 pt CAGR and the smaller drawdown come from that selection, so
+   they are not evidence for the triggers.
+2. T3 is skipped in all 369 months, because no point-in-time fundamentals exist.
+3. `approval_status` is `replay-auto`, which is not one of the schema's pending/approved/rejected. The report labels it as a
+   historical replay (simulation).
+
+**Headline decision:** unchanged. The report leads with the reference (research = documents) numbers: 12.4% / 0.78 / −30.7% vs
+baseline 12.4% / 0.69 / −46.7%. The replay is shown as the Phase 4 reproduction:
+- `validation.csv` gains 7 rows:
+  - T1/T2/T4 state months identical;
+  - targets identical;
+  - a "like-for-like" CAGR/Sharpe/MaxDD check (research rules on the replay's own prices vs the replay; passes within rounding).
+- `phase5_out/replay_variance.csv` holds the ladder above.
+- `phase5_out/trade_log.csv` and `decision_log.csv` come from the replay (`publish_phase5_out.py`).
