@@ -8,6 +8,13 @@
   export-csv  --out file.csv [--kind runs|trades|events]
   export-phase6 [--out-dir DIR]                     Phase 6 decision_log.csv (report/INPUT_SCHEMA.md)
   verify      check the log's hash chain
+  replay      [--start 1996-01] [--end 2026-09] [--replay-log PATH] [--out-dir DIR] [--csv-name NAME]
+              [--overwrite] [--no-compare] [--phase6-dir DIR]
+              historical replay (simulation): Phase 1 -> trigger_engine -> optimize -> recommend,
+              own log (mode=replay, 'replay-auto'), Phase 6 CSV, and replay_vs_research.md.
+              One command rebuilds everything:  python -m recommend replay --overwrite
+  export-replay [--replay-log PATH] [--out-dir DIR] [--csv-name NAME] [--phase6-dir DIR]
+              rebuild the replay CSV from the replay log (never writes decision_log.csv)
 """
 
 from __future__ import annotations
@@ -65,6 +72,26 @@ def main(argv: list[str] | None = None) -> int:
     p6.add_argument("--out-dir", default=str(DEFAULT_PHASE6_DIR))
 
     sub.add_parser("verify")
+
+    from .history import DEFAULT_REPLAY_CSV, DEFAULT_REPLAY_LOG, DEFAULT_REPLAY_PHASE6_DIR
+    rp = sub.add_parser("replay")
+    rp.add_argument("--start", default="1996-01")
+    rp.add_argument("--end", default="2026-09")
+    rp.add_argument("--replay-log", default=str(DEFAULT_REPLAY_LOG))
+    rp.add_argument("--out-dir", default=str(DEFAULT_PHASE6_DIR))
+    rp.add_argument("--csv-name", default=DEFAULT_REPLAY_CSV)
+    rp.add_argument("--overwrite", action="store_true", help="rebuild the replay log from scratch")
+    rp.add_argument("--no-compare", action="store_true", help="skip the research-engine comparison")
+    rp.add_argument("--phase6-dir", default=str(DEFAULT_REPLAY_PHASE6_DIR),
+                    help="also write DIR/decision_log.csv (replay rows) for generate_report.py --phase4 DIR "
+                         "(default recommend/phase4-replay; '' to skip)")
+    xr = sub.add_parser("export-replay")
+    xr.add_argument("--replay-log", default=str(DEFAULT_REPLAY_LOG))
+    xr.add_argument("--out-dir", default=str(DEFAULT_PHASE6_DIR))
+    xr.add_argument("--csv-name", default=DEFAULT_REPLAY_CSV)
+    xr.add_argument("--phase6-dir", default=None,
+                    help="also write DIR/decision_log.csv with the replay rows, for generate_report.py "
+                         "--phase4 DIR (refused for recommend/phase4-export, which holds the sample file)")
     args = p.parse_args(argv)
     log = DecisionLog(args.log)
 
@@ -98,7 +125,32 @@ def main(argv: list[str] | None = None) -> int:
             print(export_phase6(log, args.out_dir))
         elif args.cmd == "verify":
             print(f"OK: {log.verify()} entries, hash chain intact")
-    except (ContractError, ApprovalError, LogIntegrityError, KeyError, ValueError) as err:
+        elif args.cmd == "replay":
+            from pathlib import Path
+            from .history import compare_with_research, comparison_markdown, max_drawdown, run_replay
+            res = run_replay(args.start, args.end, log_path=Path(args.replay_log), csv_dir=Path(args.out_dir),
+                             csv_name=args.csv_name, overwrite=args.overwrite)
+            dd = max_drawdown(res.values)
+            print(f"replay {args.start}..{args.end}: {res.runs} runs logged over {res.months} months "
+                  f"in {res.runtime_s:.1f} s")
+            print(f"log: {res.log_path}  ({DecisionLog(res.log_path).verify()} entries, hash chain intact)")
+            print(f"csv: {res.csv_path}")
+            if args.phase6_dir:
+                print(f"phase6 dir: {export_phase6(DecisionLog(res.log_path), args.phase6_dir)}")
+            print(f"max drawdown {dd[0] * 100:.1f}% ({dd[1]} -> {dd[2]})")
+            print("skipped: " + ("; ".join(f"{k} {len(v)} months" for k, v in res.skipped.items()) or "none"))
+            if not args.no_compare:
+                md = comparison_markdown(compare_with_research(res, args.start, args.end), res)
+                out = Path(res.log_path).with_name("replay_vs_research.md")
+                out.write_text(md)
+                print(f"comparison: {out}")
+        elif args.cmd == "export-replay":
+            from .decision_log import MODE_REPLAY
+            rlog = DecisionLog(args.replay_log, mode=MODE_REPLAY)
+            print(export_phase6(rlog, args.out_dir, args.csv_name))
+            if args.phase6_dir:
+                print(export_phase6(rlog, args.phase6_dir))
+    except (ContractError, ApprovalError, LogIntegrityError, KeyError, ValueError, FileExistsError) as err:
         print(f"error: {err}", file=sys.stderr)
         return 2
     return 0

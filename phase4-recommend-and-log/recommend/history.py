@@ -13,9 +13,9 @@ Data (never invented: a missing input leaves the trigger skipped, recorded in th
   T1  Phase 1 store/signals_monthly.csv (^GSPC close, 52-week high, 10-month MA), via
       trigger_engine.phase1.inputs_for_month.
   T4  Phase 1 signals_monthly.csv French relative P/B columns (official T4 source; never nowcast).
-  T2  Phase 1 spmo_return / sp500_return where present (SPMO from 2015-11). Before that, with
-      proxies on (default), the research data layer's spliced series (backtest/data.py
-      build_long: MOM = French BIG HiPRIOR, MKT = SPY from 1993-03). With --no-proxies T2 is skipped.
+  T2  Phase 1 spmo_return / sp500_return where present (SPMO from 2015-11). Before that, the
+      research data layer's spliced series (backtest/data.py build_long: MOM = French BIG
+      HiPRIOR, MKT = SPY from 1993-03); each row records the proxy months.
   T3  No point-in-time fundamentals history exists (Phase 1 t3_inputs.csv holds only the latest
       fiscal years), so T3 is skipped in every replay month.
   T5  Scheduled only in January 2029-2033, so "not scheduled" throughout 1996-2026.
@@ -24,8 +24,9 @@ Data (never invented: a missing input leaves the trigger skipped, recorded in th
       the ticker trades. Before a ticker's first Phase 1 month the level is back-extended with the
       research spliced return series (SPMO<-MOM, QUAL<-QUAL (French BIG HiOP), SGOV<-CASH (French
       RF, BIL from 2007-07), growth names<-GRO (French BusEq, QQQ from 1999-04)). Rows record
-      which tickers were priced by proxy. With --no-proxies a ticker with no real price is not
-      held (its target weight is redistributed pro rata by holding it at zero... see below).
+      which tickers were priced by proxy. Without the proxies there are no SPMO/QUAL/SGOV prices
+      before 2013-2020, so the replay always uses them. If a proxy series has a gap, the months
+      before it stay unpriced and the replay stops with an error rather than guessing.
 
 Portfolio
   Starts with a notional $150,000 at IPS target weights at the end of the month before ``start``
@@ -55,6 +56,8 @@ WHARTON = CHECKER.parent
 BACKTEST = WHARTON / "backtest"
 DEFAULT_REPLAY_LOG = Path(__file__).resolve().parent / "replay" / "decision_log_replay_1996_2026.jsonl"
 DEFAULT_REPLAY_CSV = "decision_log_replay_1996_2026.csv"
+# generate_report.py reads DIR/decision_log.csv; this dir holds the replay rows under that name
+DEFAULT_REPLAY_PHASE6_DIR = Path(__file__).resolve().parent / "phase4-replay"
 PHASE1_MONTHLY = CHECKER / "snapshots" / "latest" / "monthly.csv"
 PHASE1_SIGNALS = CHECKER / "store" / "signals_monthly.csv"
 START_VALUE = 150_000.0
@@ -64,6 +67,8 @@ PROXY_SERIES = {"SPMO": "MOM", "QUAL": "QUAL", "SGOV": "CASH"}   # growth names 
 PROXY_LABEL = {"MOM": "French BIG HiPRIOR (research MOM)", "QUAL": "French BIG HiOP (research QUAL)",
                "CASH": "French RF / BIL (research CASH)", "GRO": "French BusEq / QQQ (research GRO)"}
 NY = ZoneInfo("America/New_York")
+T3_GAP = ("T3 skipped: no point-in-time fundamentals history for the replay (Phase 1 t3_inputs.csv / "
+          "fundamentals.csv hold only the latest fiscal years); not invented")
 
 
 def _month_end(m: str) -> date:
@@ -118,7 +123,7 @@ class PriceBook:
     missing: dict[str, list[str]] = field(default_factory=dict)   # month -> tickers with no price at all
 
 
-def build_price_book(months: list[str], research_df, use_proxies: bool = True,
+def build_price_book(months: list[str], research_df,
                      phase1_monthly: Path = PHASE1_MONTHLY) -> PriceBook:
     import csv
     real: dict[str, dict[str, float]] = {}
@@ -137,7 +142,7 @@ def build_price_book(months: list[str], research_df, use_proxies: bool = True,
         for m in months:
             if m in series:
                 levels[m][tk] = series[m]
-        if first is None or not use_proxies:
+        if first is None:
             continue
         # back-extend: L(m-1) = L(m) / (1 + r_proxy(m)) for every month m <= first
         lvl, m = series[first], first
@@ -182,7 +187,7 @@ class ReplayResult:
 
 
 def run_replay(start: str = "1996-01", end: str = "2026-09", *, log_path: Path = DEFAULT_REPLAY_LOG,
-               csv_dir: Path | None = None, csv_name: str = DEFAULT_REPLAY_CSV, use_proxies: bool = True,
+               csv_dir: Path | None = None, csv_name: str = DEFAULT_REPLAY_CSV,
                overwrite: bool = False, cfg: Phase4Config | None = None, start_value: float = START_VALUE,
                progress=None) -> ReplayResult:
     t0 = time.time()
@@ -211,7 +216,7 @@ def run_replay(start: str = "1996-01", end: str = "2026-09", *, log_path: Path =
     rows = load_signals_monthly(PHASE1_SIGNALS)
     tcfg = load_config()
     months = _months(start, end)
-    book = build_price_book([_prev_month(start)] + months, rdf, use_proxies)
+    book = build_price_book([_prev_month(start)] + months, rdf)
 
     # notional start portfolio at IPS weights, end of the month before `start`
     m0 = _prev_month(start)
@@ -241,7 +246,7 @@ def run_replay(start: str = "1996-01", end: str = "2026-09", *, log_path: Path =
         ci = inputs_for_month(m, rows, holdings=hin)
         t2_note = None
         mom = ci.momentum
-        if use_proxies and (mom is None or any(v is None for v in list(mom.spmo_returns) + list(mom.sp500_returns))):
+        if (mom is None or any(v is None for v in list(mom.spmo_returns) + list(mom.sp500_returns))):
             labels = list(mom.months) if mom and mom.months else []
             if len(labels) == 3 and all(l in rmon for l in labels):
                 sp = [mom.spmo_returns[i] if mom.spmo_returns[i] is not None
@@ -255,11 +260,18 @@ def run_replay(start: str = "1996-01", end: str = "2026-09", *, log_path: Path =
                     t2_proxy.append(m)
         res = evaluate(ci, state, tcfg)
         state = res.state
-        for tid, sig in res.signals.items():
-            if sig.status == "skipped":
+        ed = res.to_dict()
+        # T3: the engine reports "not scheduled" when no fundamentals are passed. In the replay the
+        # history simply doesn't exist, so the row records T3 as skipped (missing data).
+        t3 = ed["signals"].get("T3") or {}
+        if ci.fundamentals is None and t3.get("status") in ("not_scheduled", "skipped"):
+            ed["signals"]["T3"] = {**t3, "status": "skipped", "active": False, "state_changed": False,
+                                   "reason": T3_GAP, "values": {"engine_status": t3.get("status")}}
+        for tid, sig in ed["signals"].items():
+            if sig["status"] == "skipped":
                 skipped.setdefault(tid, []).append(m)
-            if sig.status in ("fired", "released"):
-                changes.append((m, tid, sig.status))
+            if sig["status"] in ("fired", "released"):
+                changes.append((m, tid, sig["status"]))
         qend = m[5:] in ("03", "06", "09", "12")
         if not (qend or res.changed):
             sgov_w[m] = positions["SGOV"] * px.get("SGOV", 0) / value if value else 0.0
@@ -269,16 +281,15 @@ def run_replay(start: str = "1996-01", end: str = "2026-09", *, log_path: Path =
         hold = {"cash": cash, "positions": {tk: {"shares": positions[tk], "price": px[tk]}
                                             for tk in UNIVERSE if tk in px}}
         sig_row = rows.get(m, {})
-        run = build_run_input(res, hold, targets, data_timestamp=_ts(sig_row.get("asof_date") or
+        run = build_run_input(ed, hold, targets, data_timestamp=_ts(sig_row.get("asof_date") or
                                                                          _month_end(m).isoformat()),
                               section_a_value=None)
         plan = build_trade_plan(run, cfg)
         extra = {"month": m, "price_proxies": {tk: book.proxy[m][tk] for tk in sorted(book.proxy[m])},
                  "t2_proxy": t2_note,
-                 "skipped": {tid: s.reason for tid, s in res.signals.items() if s.status == "skipped"},
+                 "skipped": {tid: s["reason"] for tid, s in ed["signals"].items() if s["status"] == "skipped"},
                  "unpriced": book.missing.get(m, []),
-                 "engine_changed": list(res.changed), "start_value": start_value,
-                 "use_proxies": use_proxies}
+                 "engine_changed": list(res.changed), "start_value": start_value}
         rid = log.record_run(run, plan, extra=extra, allow_duplicate=False)
         log.replay_approve(rid)
         n_runs += 1
@@ -316,5 +327,152 @@ def max_drawdown(values: dict[str, float], start: str | None = None, end: str | 
     return worst
 
 
-__all__ = ["run_replay", "build_price_book", "load_research_layer", "max_drawdown", "DEFAULT_REPLAY_LOG",
+__all__ = ["DEFAULT_REPLAY_PHASE6_DIR", "run_replay", "build_price_book", "load_research_layer", "max_drawdown", "DEFAULT_REPLAY_LOG",
            "DEFAULT_REPLAY_CSV", "ReplayResult"]
+
+
+# -- sanity check against the research engine (backtest/engine.py, read-only) ----------------
+EPISODES = [("Dot-com bust", "2000-04", "2002-09"), ("GFC", "2007-11", "2009-02"),
+            ("COVID crash+rebound", "2020-02", "2020-12")]
+SGOV_WINDOWS = [("2000-02", "2000-01", "2002-12"), ("2008-09", "2008-01", "2009-12"), ("2020", "2020-01", "2020-12")]
+
+
+def _state_path(changes: list[tuple[str, str, str]], tid: str, months: list[str]) -> dict[str, bool]:
+    on, out, by = False, {}, {}
+    for m, t, st in changes:
+        if t == tid:
+            by[m] = st
+    for m in months:
+        if m in by:
+            on = by[m] == "fired"
+        out[m] = on
+    return out
+
+
+def _flips(path: dict[str, bool]) -> list[str]:
+    prev, out = False, []
+    for m in sorted(path):
+        if path[m] != prev:
+            out.append(f"{m} {'on' if path[m] else 'off'}")
+        prev = path[m]
+    return out
+
+
+def compare_with_research(res: "ReplayResult", start: str = "1996-01", end: str = "2026-09") -> dict:
+    """Same window, research engine (configs.opt() = combined optimized T1+T2+T4, and the
+    quarterly-rebalance baseline). Trigger on/off months come from single-trigger research runs
+    (each run's weight path shows exactly when that trigger is on)."""
+    import csv
+    R = load_research_layer()
+    data, eng, conf = R["data"], R["engine"], R["configs"]
+    df = data.build_long()
+    sig = data.signals(df)
+    out: dict = {"window": f"{start}..{end}"}
+    runs = {name: eng.run(df, sig, c, start=start, end=end, return_path=True)
+            for name, c in [("optimized", conf.opt()), ("baseline", eng.default_cfg()), ("T1", conf.opt("t1")),
+                            ("T2", conf.opt("t2")), ("T4", conf.opt("t4"))]}
+    months = sorted(res.values)
+    mets = {k: eng.metrics(runs[k]["rets"], df["RF"]) for k in ("optimized", "baseline")}
+    mets_oos = {k: eng.metrics(runs[k]["rets"].loc["2000-01":], df["RF"]) for k in ("optimized", "baseline")}
+    out["max_dd"] = {"replay": max_drawdown(res.values), "replay_2000_2026": max_drawdown(res.values, "2000-01"),
+                     "research_optimized": mets["optimized"]["MaxDD"], "research_baseline": mets["baseline"]["MaxDD"],
+                     "research_optimized_2000_2026": mets_oos["optimized"]["MaxDD"],
+                     "research_baseline_2000_2026": mets_oos["baseline"]["MaxDD"],
+                     "doc_optimized_oos": -0.307, "doc_baseline_oos": -0.467}
+    vals = [res.values[m] for m in months]
+    n = len(vals)
+    out["cagr"] = {"replay": (vals[-1] / START_VALUE) ** (12 / n) - 1 if n else None,
+                   "research_optimized": mets["optimized"]["CAGR"], "research_baseline": mets["baseline"]["CAGR"]}
+    # episodes: worst drawdown inside the window, measured from the window's start value (research convention)
+    ep = []
+    epi = {}
+    with open(BACKTEST / "results_episodes.csv", newline="") as fh:
+        for r in csv.DictReader(fh):
+            epi[r["episode"].split(" (")[0]] = r
+    for name, a, b in EPISODES:
+        pm = _prev_month(a)
+        base = res.values.get(pm)
+        path = [res.values[m] for m in months if a <= m <= b]
+        worst, peak = 0.0, base
+        for v in path:
+            peak = max(peak, v)
+            worst = min(worst, v / peak - 1)
+        doc = epi.get(name, {}).get("Combined optimized (T1+T2+T4) | worst DD")
+        ep.append({"episode": f"{name} ({a}..{b})", "replay_worst_dd": worst,
+                   "research_worst_dd": float(doc) if doc else None})
+    out["episodes"] = ep
+    w = runs["optimized"]["w"]
+    out["sgov_peaks"] = [{"window": lbl, "replay_max_weight": max(res.sgov_weight[m] for m in months if a <= m <= b),
+                          "replay_month": max((m for m in months if a <= m <= b), key=lambda m: res.sgov_weight[m]),
+                          "research_max_target": float(w["CASH"].loc[a:b].max()),
+                          "research_month": str(w["CASH"].loc[a:b].idxmax())}
+                         for lbl, a, b in SGOV_WINDOWS]
+    # trigger on/off months
+    rp = {"T1": lambda x: x["CASH"] > 0.0501, "T2": lambda x: x["MOM"] < 0.3499, "T4": lambda x: x["GRO"] < 0.1999}
+    trig = {}
+    for tid, f in rp.items():
+        wpath = runs[tid]["w"]
+        rpath = {str(p): bool(f(wpath.loc[p])) for p in wpath.index}
+        mine = _state_path(res.state_changes, tid, months)
+        diff = [m for m in months if mine.get(m) != rpath.get(m)]
+        trig[tid] = {"replay": _flips(mine), "research": _flips(rpath), "months_differ": diff}
+    out["triggers"] = trig
+    # every logged run's Phase 3 targets vs the research target sleeves that month
+    diffs, n = [], 0
+    for e in DecisionLog(res.log_path).entries():
+        if e.get("event") != "recommendation":
+            continue
+        n += 1
+        m, tw = e["replay"]["month"], e["target_weights"]
+        g = sum(v for k, v in tw.items() if k not in ("SPMO", "QUAL", "SGOV"))
+        mine = [tw.get("SPMO", 0.0), tw.get("QUAL", 0.0), g, tw.get("SGOV", 0.0)]
+        rs = [float(x) for x in w.loc[m]]
+        if max(abs(a - b) for a, b in zip(mine, rs)) > 1e-6:
+            diffs.append(m)
+    out["targets"] = {"runs": n, "months_differ": diffs}
+    return out
+
+
+def comparison_markdown(c: dict, res: "ReplayResult") -> str:
+    pct = lambda x: "" if x is None else f"{x * 100:.1f}%"
+    md = [f"# Replay vs research engine ({c['window']})", "",
+          "Research = `backtest/engine.py` with `configs.opt()` (combined optimized T1+T2+T4) and the "
+          "quarterly-rebalance baseline, on `backtest/data.py` sleeve returns. Replay = this checker "
+          "(Phase 1 -> trigger_engine -> optimize -> recommend), whole shares, $100 minimum, SGOV sweep, "
+          "per-name growth sleeve (real names where they trade, research GRO proxy before), no costs.", ""]
+    d = c["max_dd"]
+    md += ["## Max drawdown (monthly)", "",
+           "| | 1996-01..2026-09 | 2000-01..2026-09 |", "|---|---|---|",
+           f"| Replay (checker) | {pct(d['replay'][0])} ({d['replay'][1]} -> {d['replay'][2]}) | "
+           f"{pct(d['replay_2000_2026'][0])} ({d['replay_2000_2026'][1]} -> {d['replay_2000_2026'][2]}) |",
+           f"| Research optimized | {pct(d['research_optimized'])} | {pct(d['research_optimized_2000_2026'])} |",
+           f"| Research baseline | {pct(d['research_baseline'])} | {pct(d['research_baseline_2000_2026'])} |",
+           f"| optimized-triggers.md (OOS 2000-2026) | | {pct(d['doc_optimized_oos'])} vs {pct(d['doc_baseline_oos'])} |", "",
+           f"CAGR: replay {pct(c['cagr']['replay'])}, research optimized {pct(c['cagr']['research_optimized'])}, "
+           f"baseline {pct(c['cagr']['research_baseline'])}.", "",
+           "## Episodes (worst drawdown inside the window)", "", "| Episode | Replay | Research optimized |",
+           "|---|---|---|"]
+    md += [f"| {e['episode']} | {pct(e['replay_worst_dd'])} | {pct(e['research_worst_dd'])} |" for e in c["episodes"]]
+    md += ["", "## SGOV peaks", "", "| Window | Replay max SGOV weight (after trades) | Research max SGOV target |",
+           "|---|---|---|"]
+    md += [f"| {s['window']} | {pct(s['replay_max_weight'])} ({s['replay_month']}) | "
+           f"{pct(s['research_max_target'])} ({s['research_month']}) |" for s in c["sgov_peaks"]]
+    md += ["", "## Trigger on/off months", ""]
+    for tid, t in c["triggers"].items():
+        same = "identical" if not t["months_differ"] else f"differ in {len(t['months_differ'])} months: {', '.join(t['months_differ'])}"
+        md += [f"- **{tid}**: {same}.", f"  - replay: {', '.join(t['replay']) or 'never on'}",
+               f"  - research: {', '.join(t['research']) or 'never on'}"]
+    t = c["targets"]
+    md += ["", "## Target weights", "",
+           f"Phase 3 targets (SPMO/QUAL/growth/SGOV) of all {t['runs']} logged runs vs the research engine's "
+           f"targets for the same month: " + ("identical (within 1e-6)." if not t["months_differ"] else
+                                              f"differ in {', '.join(t['months_differ'])}."),
+           "", "## Data", "",
+           f"- Runs logged: {res.runs} over {res.months} months; runtime {res.runtime_s:.1f} s.",
+           "- Skipped triggers: " + ("; ".join(f"{k}: {len(v)} months ({v[0]}..{v[-1]})" for k, v in res.skipped.items()) or "none"),
+           "- Prices by proxy: " + "; ".join(f"{k} {a}..{b}" for k, (a, b) in sorted(res.proxies.items())),
+           f"- T2 returns by proxy: {res.t2_proxy_months[0]}..{res.t2_proxy_months[1]}" if res.t2_proxy_months else "- T2 proxies: none"]
+    return "\n".join(md) + "\n"
+
+
+__all__ += ["compare_with_research", "comparison_markdown"]

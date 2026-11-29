@@ -461,6 +461,7 @@ def _phase6_run_fields(r: dict) -> dict:
 
 
 REPLAY_EXTRA_COLUMNS = ["mode", "data_notes"]
+_LIVE_PHASE6_DIR = (Path(__file__).resolve().parent / "phase4-export").resolve()
 
 
 def _data_notes(r: dict) -> str:
@@ -506,9 +507,10 @@ def export_phase6(log: "DecisionLog", out_dir: str | Path, filename: str = "deci
     events). A replay log gets the extra ``mode`` and ``data_notes`` columns at the end; a live
     log's columns are unchanged."""
     log.verify()
-    if log.mode == MODE_REPLAY and filename == "decision_log.csv":
-        raise LogModeError("refusing to write replay rows to decision_log.csv (the live/sample file); "
-                           "use export-replay / a replay filename")
+    if log.mode == MODE_REPLAY and filename == "decision_log.csv" and \
+            Path(out_dir).resolve() == _LIVE_PHASE6_DIR:
+        raise LogModeError(f"refusing to write replay rows to {_LIVE_PHASE6_DIR}/decision_log.csv (the "
+                           "live/sample file); use the replay filename or another directory")
     cols = PHASE6_COLUMNS + (REPLAY_EXTRA_COLUMNS if log.mode == MODE_REPLAY else [])
     out = Path(out_dir) / filename
     out.parent.mkdir(parents=True, exist_ok=True)

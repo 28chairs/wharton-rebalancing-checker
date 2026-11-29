@@ -166,8 +166,67 @@ approval events. The schema asks for nothing else in DIR. Regenerate it from
 The current file in `phase4-export/` was built from the 8 fixture runs
 (`examples/sample_decision_log.jsonl`, all pending). It's sample data, not live checker runs.
 
+## Historical replay (simulation), 1996-01 to 2026-09
+One command rebuilds the whole replay (about 5 s):
+```
+cd /workspace/wharton/checker && /workspace/venv/bin/python -m recommend replay --overwrite
+python -m recommend export-replay [--phase6-dir DIR]   # rebuild the CSVs from the replay log only
+```
+`--start/--end YYYY-MM` change the window. `--no-compare` skips the research comparison. Without
+`--overwrite` it refuses to touch an existing replay log. The replay is deterministic: the same code
+and data give the same rows, and only `recorded_at` and the hashes differ.
+
+- **Pipeline:** every month, Phase 1 data goes through `trigger_engine.evaluate`, with the engine
+  state carried from month to month as in live use. A Phase 4 run is logged at every quarter-end and
+  in every other month where a trigger fires or releases. For each logged run, Phase 3
+  (`optimize.states_from_engine`, `build_targets`, `to_phase4_targets`) feeds `build_trade_plan`
+  with the same settings as live: whole shares, $100 minimum and the netted SGOV sweep. The trades
+  are applied in full at that month-end level and the holdings carry forward. Months with neither a
+  quarter-end nor a state change trade nothing and just drift with prices.
+- **Start:** notional $150,000 at IPS weights at the end of 1995-12, in whole shares, the same rule
+  as Phase 1's MODEL 150k file. Dividends are inside the total-return levels. There are no trading
+  costs.
+- **Data** (`history.py` docstring has the details; nothing is invented):
+  - T1: Phase 1 `store/signals_monthly.csv`, read with `trigger_engine.phase1.inputs_for_month`.
+  - T4: French relative P/B columns, the official source; never the nowcast.
+  - T2: Phase 1 SPMO/SPY returns from 2015-11. Before that, the research spliced proxy
+    (`backtest/data.py`: MOM = French BIG HiPRIOR, MKT = SPY).
+  - Prices: Phase 1 `snapshots/latest/monthly.csv` adj_close where a ticker trades. Before that,
+    each ticker is back-extended with the research spliced returns: SPMO from MOM, QUAL from French
+    BIG HiOP, SGOV from French RF then BIL, and growth names from French BusEq then QQQ.
+  - **T3 is skipped in every month:** there is no point-in-time fundamentals history. The engine
+    says "not scheduled" when given no fundamentals; the replay records it as `skipped` with that
+    reason.
+  - T5 (January 2029–2033) and T6 (from Q4 2030) are "not scheduled" throughout.
+  - Each row's `replay` block, and the CSV `data_notes` column, lists the proxies and skips for
+    that month.
+- **Kept apart from live:**
+  - The log is `recommend/replay/decision_log_replay_1996_2026.jsonl`, append-only and hash-chained
+    like the live log.
+  - Every row has `mode = "replay"`, and a log holds one mode only: a live log refuses replay rows
+    and vice versa.
+  - Each replay run gets an automatic approval event: `approval_status = "replay-auto"`,
+    `approved_by = "replay (simulation)"`, and `approved_at` = the simulated run date.
+  - **`executed` stays `False` for every replay row.** `mark_executed` refuses replay runs, and
+    `approve` refuses human approvals in a replay log.
+  - The live gate is unchanged. A live log still rejects system or auto approvers, and also rejects
+    "replay (simulation)", "replay", "simulation" and "backtest" as approvers, plus the
+    `replay-auto` status. `replay_approve` is refused in a live log.
+- **Outputs:**
+  - `recommend/phase4-export/decision_log_replay_1996_2026.csv`: the Phase 6 schema columns, then
+    `mode` and `data_notes`.
+  - `recommend/phase4-replay/decision_log.csv`: the same rows under the file name
+    `generate_report.py --phase4 DIR` reads. Use `--phase4 recommend/phase4-replay` for a report
+    built on the replay.
+  - The sample `recommend/phase4-export/decision_log.csv` is never written by the replay; exporting
+    replay rows to that path is refused.
+  - `recommend/replay/replay_vs_research.md`: a comparison with the research engine
+    (`backtest/engine.py`, `configs.opt()`, read-only; no bytecode is written under backtest/).
+    It covers max drawdown, episode drawdowns, SGOV peaks, trigger on/off months, and the Phase 3
+    targets of every logged run against the research targets.
+
 ## Files
-`config.py` + `recommend.toml` settings · `contract.py` input contract, dates and guardrails · `trades.py` trade list · `reasons.py` reason and
+`config.py` + `recommend.toml` settings · `history.py` historical replay · `contract.py` input contract, dates and guardrails · `trades.py` trade list · `reasons.py` reason and
 not-fired text · `report.py` Markdown and Section 7 text · `decision_log.py` log, gate and CSV ·
 `adapters.py` Phase 1/2/3 glue · `pipeline.py` one-call run · `__main__.py` CLI ·
 `tests/` pytest, with `tests/fixtures/make_fixtures.py` to regenerate the JSON fixtures ·
